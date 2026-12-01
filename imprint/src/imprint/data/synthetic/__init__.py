@@ -3,12 +3,8 @@
 from ...config import GeneratorConfig
 from .generator import generate_base_recording, generate_components, generate_recording
 from .source import SyntheticDataSource
-from .participant import (
-    Participant,
-    ParticipantCohort,
-    ParticipantCondition,
-    assign_participant_conditions,
-)
+from .randomness import RNGPlan, RNG_STRATEGY
+from .p300 import P300ResponseProfile, generate_p300_component
 
 __all__ = [
     "GeneratorConfig",
@@ -16,8 +12,8 @@ __all__ = [
     "generate_components",
     "generate_recording",
     "SyntheticDataSource",
-    "Participant",
-    "ParticipantCohort",
-    "ParticipantCondition",
-    "assign_participant_conditions",
+    "RNGPlan",
+    "RNG_STRATEGY",
+    "P300ResponseProfile",
+    "generate_p300_component",
 ]

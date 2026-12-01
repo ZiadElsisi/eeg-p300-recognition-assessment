@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
+from .identifiers import validate_observable_text
+
 
 class EventLabel(str, Enum):
     """Available stimulus categories in the CIT experiment."""
@@ -29,6 +31,7 @@ class StimulusEvent:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} cannot be empty")
+            validate_observable_text(value, field=name)
         if not isinstance(self.label, EventLabel):
             raise ValueError("label must be an EventLabel value")
         if (

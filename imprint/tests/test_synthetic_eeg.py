@@ -14,6 +14,7 @@ from imprint.data.synthetic import (
     generate_components,
     generate_recording,
 )
+from imprint.data.synthetic.components import component_rngs
 
 FS = GeneratorConfig().sampling_rate
 UV = 1e-6  # Generator output is in volts; config amplitudes are in microvolts.
@@ -155,6 +156,18 @@ def test_disabling_one_component_does_not_change_others(disabled):
     for name in full:
         if name != disabled:
             np.testing.assert_array_equal(full[name], off[name])
+
+
+def test_extra_draws_from_one_component_stream_do_not_shift_other_streams():
+    cfg = GeneratorConfig(seed=73)
+    consumed = component_rngs(cfg, participant_id="P-stream-test")
+    untouched = component_rngs(cfg, participant_id="P-stream-test")
+    consumed["alpha"].standard_normal(10_000)
+
+    for name in ("brain_noise", "line_noise", "drift"):
+        np.testing.assert_array_equal(
+            consumed[name].standard_normal(16), untouched[name].standard_normal(16)
+        )
 
 
 @pytest.mark.parametrize("seed", range(5))

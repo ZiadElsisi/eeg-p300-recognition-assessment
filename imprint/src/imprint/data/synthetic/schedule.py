@@ -11,12 +11,43 @@ import numpy as np
 from ...config import load_config
 from ...config.settings import ImprintConfig, SyntheticSettings
 from .events import EventLabel, StimulusEvent
-from .participant import Participant
+from ...core.identifiers import validate_observable_text
+from .randomness import RNGPlan, validate_seed
+from .p300 import response_support_duration_s
+
+
+def required_recording_duration_s(
+    events: tuple[StimulusEvent, ...] | list[StimulusEvent],
+    config: ImprintConfig,
+    *,
+    include_p300: bool = False,
+) -> float:
+    """Calculate duration from actual event onsets and required final margin.
+
+    Session intervals are onset-to-onset. The final event margin is therefore
+    the longer of picture presentation and (when enabled) finite P300 support.
+    The configured initial delay remains a minimum recording lead-in.
+    """
+    if not isinstance(config, ImprintConfig):
+        raise TypeError("config must be an ImprintConfig")
+    if not events:
+        raise ValueError("at least one scheduled event is required")
+    if any(not isinstance(event, StimulusEvent) for event in events):
+        raise TypeError("events must contain StimulusEvent values")
+    last_onset = max(
+        max(float(event.onset_time_s), event.sample_index / float(config.signal.sampling_rate))
+        for event in events
+    )
+    picture_margin_s = config.session.picture_duration_ms / 1000.0
+    final_margin_s = picture_margin_s
+    if include_p300:
+        final_margin_s = max(final_margin_s, response_support_duration_s(config.synthetic_p300))
+    return max(config.session.initial_delay_seconds, last_onset + final_margin_s)
 
 
 def generate_event_schedule(
     cfg: SyntheticSettings | ImprintConfig,
-    participant: Participant,
+    participant_id: str,
     n_probe: int | None = None,
     n_irrelevance: int | None = None,
     n_target: int | None = None,
@@ -40,8 +71,9 @@ def generate_event_schedule(
     # Validate the recording configuration.
     synthetic_cfg.validate()
 
-    if not isinstance(participant, Participant):
-        raise ValueError("participant must be a Participant instance")
+    if not isinstance(participant_id, str) or not participant_id.strip():
+        raise ValueError("participant_id must be a non-empty string")
+    validate_observable_text(participant_id, field="participant_id")
 
     counts_provided = (n_probe is not None, n_irrelevance is not None, n_target is not None)
     if experiment is not None and not any(counts_provided):
@@ -101,11 +133,7 @@ def generate_event_schedule(
     # Use the configuration seed by default.
     actual_seed = synthetic_cfg.seed if seed is None else seed
 
-    if isinstance(actual_seed, bool) or not isinstance(actual_seed, Integral):
-        raise ValueError("seed must be an integer")
-
-    if actual_seed < 0:
-        raise ValueError("seed must be >= 0")
+    actual_seed = validate_seed(actual_seed)
 
     # Build the requested event labels.
     labels = (
@@ -115,7 +143,7 @@ def generate_event_schedule(
     )
 
     # Shuffle event order reproducibly.
-    rng = np.random.default_rng(int(actual_seed))
+    rng = RNGPlan(actual_seed, participant_id).generator("events")
     rng.shuffle(labels)
 
     if trials_per_block is None and experiment is not None:
@@ -169,14 +197,14 @@ def generate_event_schedule(
         used_sample_indices.add(sample_index)
 
         # Create a unique trial identifier.
-        trial_id = f"{participant.participant_id}-trial-{index + 1:04d}"
+        trial_id = f"{participant_id}-trial-{index + 1:04d}"
         block_number = (
             1 if trials_per_block is None else index // int(trials_per_block) + 1
         )
-        block_id = f"{participant.participant_id}-block-{block_number:04d}"
+        block_id = f"{participant_id}-block-{block_number:04d}"
 
         event = StimulusEvent(
-            participant_id=participant.participant_id,
+            participant_id=participant_id,
             trial_id=trial_id,
             block_id=block_id,
             label=label,
