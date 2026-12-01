@@ -1,0 +1,118 @@
+# ============================================================
+# Imprint - central configuration (TOML)
+# Source of truth: the supplied Imprint project specification.
+# Values marked UNSPECIFIED are intentionally omitted until confirmed.
+# Values marked INFERRED are derived or provisional, not approved decisions.
+# ============================================================
+
+[signal]
+sampling_rate = 250.0              # Hz; PROVISIONAL existing synthetic-generator default.
+brain_channel_count = 6
+eye_channel_count = 2
+total_channel_count = 8
+signal_unit = "V"
+brain_channels = ["Fz", "Cz", "Pz", "P3", "P4", "Oz"]
+primary_p300_channel = "Pz"
+# UNSPECIFIED: exact eye-channel names and physical device inputs.
+# Pending hardware confirmation. Leave unset, or provide exactly two entries:
+# eye_channels = ["<name1>", "<name2>"]
+# eye_device_inputs = ["<input1>", "<input2>"]
+
+[filtering]
+filter_type = "butterworth"
+low_cutoff_hz = 0.1
+high_cutoff_hz = 30.0
+zero_phase = true                  # forward + backward application
+# UNSPECIFIED: filter order (not defined in the approved specification).
+
+[epoching]
+epoch_start_seconds = -0.2
+epoch_end_seconds = 1.5
+baseline_start_seconds = -0.2
+baseline_end_seconds = 0.0
+
+[artifact_rejection]
+peak_to_peak_threshold_uv = 150.0
+apply_to_brain_channels = true
+# Poor recordings yield an inconclusive decision when this policy is used.
+inconclusive_on_poor_recording = true
+
+[p300]
+channel = "Pz"
+measurement_start_ms = 300.0
+measurement_end_ms = 600.0
+measurement = "mean_amplitude"
+
+[bootstrap]
+iterations = 1000
+# Recognition decision threshold. This is not a reporting confidence interval.
+recognition_threshold = 0.90
+minimum_probe_epochs = 10
+comparison_groups = ["Probe", "Irrelevance"]
+equalize_samples = true            # equalize Probe/Irrelevance counts each iteration
+# UNSPECIFIED: resampling replacement policy and reporting confidence interval.
+
+[blink_correction]
+method = "regression"
+use_eye_channels = true
+compare_probe_irrelevance = true
+blink_ratio_difference_threshold = 0.10
+require_significant_fisher_test = true
+remove_category_average_response = true
+# UNSPECIFIED: significance_level for Fisher's exact test.
+
+[countermeasure]
+irrelevance_comparison_threshold = 0.99
+reaction_time_difference_threshold_ms = 50.0
+compare_against_remaining_irrelevance = true
+deception_flag_on_detection = true
+
+[session]
+probe_pictures = ["incident_item", "incident_location"]
+# INFERRED (provisional): one picture set per probe picture, so 2 sets.
+# This interpretation makes the stated 480 trials internally consistent.
+picture_set_count = 2
+probe_pictures_per_set = 1
+irrelevance_pictures_per_set = 4
+target_pictures_per_set = 1
+repetitions_per_picture = 40
+# total_trials is derived at runtime: picture count × repetitions = 480.
+block_count = 4
+picture_duration_ms = 300.0
+inter_picture_interval_min_seconds = 2.0
+inter_picture_interval_max_seconds = 3.0
+approximate_stimulus_duration_minutes = 20.0 # INFERRED rough estimate; not used for timing.
+initial_delay_seconds = 1.0       # INFERRED previous schedule default, not transcript-approved.
+legacy_fixed_inter_event_interval_seconds = 1.0 # PROVISIONAL old API default; new session schedules use the approved random 2–3 s range.
+
+[synthetic]
+# PROVISIONAL existing generator defaults; do not interpret as approved physiology.
+duration_s = 10.0
+brain_noise_uv = 8.0
+alpha_uv = 10.0
+alpha_band_hz = [8.0, 12.0]
+line_noise_uv = 5.0
+line_freq_hz = 50.0
+drift_uv = 30.0
+drift_band_hz = [0.05, 0.5]
+alpha_envelope_frequency_range_hz = [0.1, 0.3] # PROVISIONAL existing component implementation.
+alpha_channel_gain_range = [0.5, 1.5]         # PROVISIONAL existing implementation.
+alpha_envelope_modulation = 0.3               # PROVISIONAL existing implementation.
+line_channel_gain_range = [0.7, 1.3]          # PROVISIONAL existing implementation.
+drift_component_count = 3                     # PROVISIONAL existing implementation.
+drift_component_weight_range = [0.3, 1.0]     # PROVISIONAL existing implementation.
+
+[reproducibility]
+default_seed = 42                # Existing generator seed; the sole default RNG seed.
+capture_effective_config = true
+capture_overrides = true
+capture_code_revision = true
+capture_software_versions = true
+capture_source_identity = true
+
+[evaluation]
+keep_proxy_labels_explicit = true
+
+[reporting]
+output_directory = "results/imprint" # PROVISIONAL prior design default.
+format = "json"                      # PROVISIONAL prior design default.
