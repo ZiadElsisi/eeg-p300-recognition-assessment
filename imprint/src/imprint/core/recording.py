@@ -1,20 +1,19 @@
-"""Canonical, analysis-facing EEG recording model.
+"""Shared, validated representation of a continuous EEG recording.
 
-Signal arrays use ``(channels, samples)`` order and volts (``V``). Construction
-does not copy a valid NumPy array: the recording takes ownership of its
-writeability flag and marks the array read-only. Callers must not mutate the
-underlying memory through another alias after handoff. Reading ``data`` is a
-zero-copy operation.
+Signal data is stored in volts with shape ``(channels, samples)``. Creating a
+Recording does not copy the data: it marks the supplied NumPy array read-only.
+Do not change the array through another reference after passing it in.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 import math
 from numbers import Real
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any
 
 import numpy as np
 
@@ -22,7 +21,7 @@ from .events import StimulusEvent
 
 
 class ChannelRole(str, Enum):
-    """Broad channel category, independent of source-specific hardware names."""
+    """General purpose channel categories."""
 
     BRAIN = "brain"
     EYE = "eye"
@@ -31,7 +30,7 @@ class ChannelRole(str, Enum):
 
 @dataclass(frozen=True)
 class ChannelInfo:
-    """Metadata for one signal row."""
+    """Name, role, and optional unit for one channel."""
 
     name: str
     role: ChannelRole
@@ -46,32 +45,38 @@ class ChannelInfo:
             raise ValueError("channel.unit must be canonical volts ('V') when specified")
 
 
-_FORBIDDEN_METADATA_KEYS = {
-    "condition", "participant_condition", "knowledge_status", "ground_truth",
-    "groundtruth", "countermeasure", "countermeasure_label", "evaluation_label",
+_EVALUATION_FIELDS = {
+    "condition",
+    "participant_condition",
+    "knowledge_status",
+    "ground_truth",
+    "groundtruth",
+    "countermeasure",
+    "countermeasure_label",
+    "evaluation_label",
 }
 
 
-def _validate_analysis_metadata(value: Any, path: str = "metadata") -> None:
+def _check_metadata(value: Any, path: str = "metadata") -> None:
+    """Reject condition/truth fields, including when nested in metadata."""
     if isinstance(value, Mapping):
-        for key, child in value.items():
-            if isinstance(key, str) and key.casefold() in _FORBIDDEN_METADATA_KEYS:
+        for key, item in value.items():
+            if isinstance(key, str) and key.casefold() in _EVALUATION_FIELDS:
                 raise ValueError(f"{path} must not contain evaluation-only field {key!r}")
-            _validate_analysis_metadata(child, f"{path}.{key}")
+            _check_metadata(item, f"{path}.{key}")
     elif isinstance(value, (list, tuple)):
-        for index, child in enumerate(value):
-            _validate_analysis_metadata(child, f"{path}[{index}]")
+        for index, item in enumerate(value):
+            _check_metadata(item, f"{path}[{index}]")
 
 
 @dataclass(frozen=True)
 class Recording:
-    """Shared continuous EEG representation for all Imprint data sources.
+    """EEG data and its channel, timing, event, and descriptive metadata.
 
-    ``data`` is a two-dimensional real numeric NumPy array in volts, shaped
-    ``(n_channels, n_samples)``. It is kept zero-copy and made read-only.
-    Metadata is shallowly read-only; values should be treated as descriptive
-    provenance and must not contain participant condition or other evaluation
-    truth.
+    ``data`` is a real numeric NumPy array shaped ``(channels, samples)`` and
+    measured in volts. The array is not copied; Recording marks it read-only.
+    The metadata mapping is also read-only at its top level. Neither should
+    contain evaluation-only participant labels or ground truth.
     """
 
     data: np.ndarray
@@ -81,51 +86,70 @@ class Recording:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self._validate_data()
+        self._validate_channels()
+        self._validate_events()
+        self._validate_metadata()
+
+        # Keep the signal zero-copy while preventing accidental direct writes.
+        self.data.setflags(write=False)
+
+    def _validate_data(self) -> None:
         if not isinstance(self.data, np.ndarray):
             raise TypeError("data must be a NumPy array")
         if self.data.ndim != 2:
             raise ValueError("data must have exactly two dimensions: (channels, samples)")
-        if self.data.shape[0] <= 0 or self.data.shape[1] <= 0:
+        if self.data.shape[0] == 0 or self.data.shape[1] == 0:
             raise ValueError("data must contain at least one channel and one sample")
         if not np.issubdtype(self.data.dtype, np.number) or np.issubdtype(self.data.dtype, np.complexfloating):
             raise TypeError("data must have a real numeric dtype")
         if not np.isfinite(self.data).all():
             raise ValueError("data must contain only finite values")
-        if isinstance(self.sampling_rate_hz, bool) or not isinstance(self.sampling_rate_hz, Real):
+
+        rate = self.sampling_rate_hz
+        if isinstance(rate, bool) or not isinstance(rate, Real):
             raise ValueError("sampling_rate_hz must be a positive finite number")
-        if not math.isfinite(float(self.sampling_rate_hz)) or self.sampling_rate_hz <= 0:
+        if not math.isfinite(float(rate)) or rate <= 0:
             raise ValueError("sampling_rate_hz must be a positive finite number")
 
-        if not isinstance(self.channels, tuple) or any(not isinstance(ch, ChannelInfo) for ch in self.channels):
+    def _validate_channels(self) -> None:
+        if not isinstance(self.channels, tuple) or any(
+            not isinstance(channel, ChannelInfo) for channel in self.channels
+        ):
             raise TypeError("channels must be a tuple of ChannelInfo values")
         if self.data.shape[0] != len(self.channels):
             raise ValueError("data channel dimension must match the number of channel metadata entries")
-        names = tuple(channel.name for channel in self.channels)
+
+        names = [channel.name for channel in self.channels]
         if len(names) != len(set(names)):
             raise ValueError("channel names must be unique")
 
-        if not isinstance(self.events, tuple) or any(not isinstance(event, StimulusEvent) for event in self.events):
+    def _validate_events(self) -> None:
+        if not isinstance(self.events, tuple) or any(
+            not isinstance(event, StimulusEvent) for event in self.events
+        ):
             raise TypeError("events must be a tuple of StimulusEvent values")
         for event in self.events:
             if event.sample_index >= self.data.shape[1]:
+                last_sample = self.data.shape[1] - 1
                 raise ValueError(
                     f"event sample_index {event.sample_index} is outside recording bounds "
-                    f"[0, {self.data.shape[1] - 1}]"
+                    f"[0, {last_sample}]"
                 )
 
+    def _validate_metadata(self) -> None:
         if not isinstance(self.metadata, Mapping):
             raise TypeError("metadata must be a mapping")
-        _validate_analysis_metadata(self.metadata)
+        _check_metadata(self.metadata)
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
-        self.data.setflags(write=False)
 
     @property
     def n_channels(self) -> int:
-        return int(self.data.shape[0])
+        return self.data.shape[0]
 
     @property
     def n_samples(self) -> int:
-        return int(self.data.shape[1])
+        return self.data.shape[1]
 
     @property
     def duration_s(self) -> float:
@@ -137,5 +161,5 @@ class Recording:
 
     @property
     def signal_unit(self) -> str:
-        """Canonical unit for ``data``: volts."""
+        """The canonical signal unit is volts."""
         return "V"
