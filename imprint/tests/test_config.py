@@ -29,6 +29,8 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.bootstrap.iterations == 1000
     assert config.bootstrap.minimum_probe_epochs == 10
     assert config.bootstrap.recognition_threshold == pytest.approx(0.90)
+    assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
+    assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
 
 
 def test_session_totals_are_derived_and_consistent():
@@ -69,6 +71,8 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"filtering": {"high_cutoff_hz": 125.0}}, "below the Nyquist"),
         ({"bootstrap": {"iterations": 0}}, "bootstrap.iterations must be a positive integer"),
         ({"bootstrap": {"recognition_threshold": 1.1}}, "between 0 and 1"),
+        ({"attention_evaluation": {"attention_threshold": 1.1}}, "attention_threshold must be between 0 and 1"),
+        ({"additional_deception_checks": {"deception_checks_threshold": -0.1}}, "deception_checks_threshold must be between 0 and 1"),
         ({"session": {"inter_picture_interval_min_seconds": 4.0}}, "no greater than its maximum"),
         ({"session": {"block_count": 7}}, "must divide the derived total"),
     ],
