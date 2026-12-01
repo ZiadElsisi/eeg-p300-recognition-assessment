@@ -1,0 +1,8 @@
+{
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/imprint/src"
+  ],
+  "python.autoComplete.extraPaths": [
+    "${workspaceFolder}/imprint/src"
+  ]
+}
