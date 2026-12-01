@@ -50,6 +50,7 @@ recognition_threshold = 0.90
 minimum_probe_epochs = 10
 comparison_groups = ["Probe", "Irrelevance"]
 equalize_samples = true            # equalize Probe/Irrelevance counts each iteration
+resampling_method = "without_replacement"
 # UNSPECIFIED: resampling replacement policy and reporting confidence interval.
 [attention_evaluation]
 attention_threshold = 0.8
