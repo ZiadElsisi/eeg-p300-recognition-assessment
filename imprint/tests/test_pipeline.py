@@ -7,7 +7,7 @@ from imprint.data.synthetic import (
     SyntheticDataSource,
 )
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
-
+from imprint.analysis.bootstrap import evaluate_bootstrap
 
 def test_pipeline_measures_synthetic_recording():
     config = load_config(
@@ -80,3 +80,38 @@ def test_pipeline_measures_synthetic_recording():
         EventLabel.IRRELEVANCE,
         EventLabel.TARGET,
     }
+
+def test_primary_bootstrap_with_valid_amplitudes():
+    config = load_config()
+    pipeline = ParticipantAnalysisPipeline(config)
+
+    result = pipeline.run_primary_bootstrap(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+    )
+
+    assert result is not None
+    assert result.iterations == config.bootstrap.iterations
+    assert result.sample_count_per_group == 10
+    assert evaluate_bootstrap(result) == 1.0
+
+def test_primary_bootstrap_insufficient_probe_epochs():
+    config = load_config()
+    pipeline = ParticipantAnalysisPipeline(config)
+
+    result = pipeline.run_primary_bootstrap(
+        probe_amplitudes=[10e-6] * 5,
+        irrelevant_amplitudes=[2e-6] * 20,
+    )
+    assert result is None
+
+def test_primary_bootstrap_missing_irrelevant_epochs():
+    config = load_config()
+    pipeline = ParticipantAnalysisPipeline(config)
+
+    result = pipeline.run_primary_bootstrap(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[],
+    )
+
+    assert result is None

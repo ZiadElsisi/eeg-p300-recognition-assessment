@@ -13,6 +13,8 @@ from ..processing.filtering import EEGFilter
 from ..processing.epoching import EEGEpoching
 from ..processing.baseline import BaselineCorrection
 from .p300 import P300MeasurementSet, measure_p300
+from .bootstrap import bootstrap, evaluate_bootstrap
+from .results import BootstrapResult
 
 
 @dataclass(frozen=True)
@@ -81,4 +83,27 @@ class ParticipantAnalysisPipeline:
         return measure_p300(
             adapted_epochs,
             self.config,
+        )
+
+    def run_primary_bootstrap(
+        self,
+        probe_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+    ) -> BootstrapResult | None:
+        """Run the primary recognition bootstrap."""
+
+        if (
+            len(probe_amplitudes)
+            < self.config.bootstrap.minimum_probe_epochs
+        ):
+            return None
+
+        if not irrelevant_amplitudes:
+            return None
+
+        return bootstrap(
+            first_amplitudes=probe_amplitudes,
+            second_amplitudes=irrelevant_amplitudes,
+            first_group_name="probe",
+            second_group_name="irrelevant",
         )
