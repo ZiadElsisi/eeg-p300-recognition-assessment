@@ -14,8 +14,8 @@ from ..processing.epoching import EEGEpoching
 from ..processing.baseline import BaselineCorrection
 from .p300 import P300MeasurementSet, measure_p300
 from .bootstrap import bootstrap, evaluate_bootstrap
-from .results import BootstrapResult
-
+from .results import BootstrapResult, CheckResult
+from .recognition import evaluate_attention
 
 @dataclass(frozen=True)
 class _P300EpochAdapter:
@@ -107,3 +107,24 @@ class ParticipantAnalysisPipeline:
             first_group_name="probe",
             second_group_name="irrelevant",
         )
+
+    def run_attention_check(
+        self,
+        target_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+    ) -> CheckResult:
+        """Evaluate participant attention."""
+
+        if not target_amplitudes or not irrelevant_amplitudes:
+            return CheckResult(
+                passed=False,
+                measured_value=None,
+                threshold=self.config.attention_evaluation.attention_threshold,
+                reason="Insufficient data for attention evaluation.",
+            )
+
+        return evaluate_attention(
+            target_amplitudes,
+            irrelevant_amplitudes,
+        )
+

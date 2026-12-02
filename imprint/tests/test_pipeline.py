@@ -115,3 +115,47 @@ def test_primary_bootstrap_missing_irrelevant_epochs():
     )
 
     assert result is None
+
+def test_attention_check_passes():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_attention_check(
+        [12e-6] * 10,
+        [2e-6] * 20,
+    )
+
+    assert result.passed is True
+    assert result.measured_value == 1.0
+
+def test_attention_check_fails():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_attention_check(
+        [2e-6] * 10,
+        [12e-6] * 20,
+    )
+
+    assert result.passed is False
+    assert result.measured_value == 0.0
+
+def test_attention_check_missing_target():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_attention_check(
+        [],
+        [2e-6] * 20,
+    )
+
+    assert result.passed is False
+    assert result.measured_value is None
+
+def test_attention_check_missing_irrelevant():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_attention_check(
+        [12e-6] * 10,
+        [],
+    )
+
+    assert result.passed is False
+    assert result.measured_value is None
