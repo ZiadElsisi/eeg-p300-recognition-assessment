@@ -88,7 +88,7 @@ def _build_config(data: object) -> ImprintConfig:
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
         "bootstrap", "blink_correction", "countermeasure", "attention_evaluation",
         "additional_deception_checks", "session",
-        "synthetic", "reproducibility", "evaluation", "reporting",
+        "synthetic","synthetic_p300","reproducibility", "evaluation", "reporting",
     }
     missing = expected_sections - set(root)
     unknown = set(root) - expected_sections
