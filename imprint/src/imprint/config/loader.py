@@ -11,6 +11,8 @@ import tomllib
 from typing import Any, Mapping
 
 from .settings import (
+    AdditionalDeceptionChecksSettings,
+    AttentionEvaluationSettings,
     ArtifactRejectionSettings,
     BlinkCorrectionSettings,
     BootstrapSettings,
@@ -84,8 +86,9 @@ def _build_config(data: object) -> ImprintConfig:
     root = _table(data, "root")
     expected_sections = {
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
-        "bootstrap", "blink_correction", "countermeasure", "session",
-        "synthetic", "synthetic_p300", "reproducibility", "evaluation", "reporting",
+        "bootstrap", "blink_correction", "countermeasure", "attention_evaluation",
+        "additional_deception_checks", "session",
+        "synthetic", "reproducibility", "evaluation", "reporting",
     }
     missing = expected_sections - set(root)
     unknown = set(root) - expected_sections
@@ -186,6 +189,18 @@ def _build_config(data: object) -> ImprintConfig:
         reaction_time_difference_threshold_ms=_required(countermeasure_data, "countermeasure", "reaction_time_difference_threshold_ms"),
         compare_against_remaining_irrelevance=_required(countermeasure_data, "countermeasure", "compare_against_remaining_irrelevance"),
         deception_flag_on_detection=_required(countermeasure_data, "countermeasure", "deception_flag_on_detection"),
+    )
+
+    attention_data = _table(root["attention_evaluation"], "attention_evaluation")
+    _keys(attention_data, "attention_evaluation", {"attention_threshold"})
+    attention_evaluation = AttentionEvaluationSettings(
+        attention_threshold=_required(attention_data, "attention_evaluation", "attention_threshold"),
+    )
+
+    deception_data = _table(root["additional_deception_checks"], "additional_deception_checks")
+    _keys(deception_data, "additional_deception_checks", {"deception_checks_threshold"})
+    additional_deception_checks = AdditionalDeceptionChecksSettings(
+        deception_checks_threshold=_required(deception_data, "additional_deception_checks", "deception_checks_threshold"),
     )
 
     session_data = _table(root["session"], "session")
@@ -293,6 +308,8 @@ def _build_config(data: object) -> ImprintConfig:
         bootstrap=bootstrap,
         blink_correction=blink_correction,
         countermeasure=countermeasure,
+        attention_evaluation=attention_evaluation,
+        additional_deception_checks=additional_deception_checks,
         session=session,
         synthetic=synthetic,
         synthetic_p300=synthetic_p300,
@@ -335,5 +352,3 @@ def load_config(
             raise ValueError("Configuration overrides must contain TOML-compatible values") from exc
         config = replace(config, overrides_json=override_json)
     return config
-
-config = load_config()

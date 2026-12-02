@@ -139,6 +139,10 @@ class P300Settings:
     def __post_init__(self) -> None:
         start = _finite_real("p300.measurement_start_ms", self.measurement_start_ms)
         end = _finite_real("p300.measurement_end_ms", self.measurement_end_ms)
+        if not isinstance(self.channel, str) or not self.channel.strip():
+            raise ValueError("p300.channel must be a non-empty channel name")
+        if start < 0:
+            raise ValueError("p300.measurement_start_ms must be non-negative")
         if start >= end:
             raise ValueError("p300 measurement start must be earlier than its end")
         if self.measurement != "mean_amplitude":
@@ -258,6 +262,30 @@ class CountermeasureSettings:
         for name in ("compare_against_remaining_irrelevance", "deception_flag_on_detection"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"countermeasure.{name} must be a boolean")
+
+
+@dataclass(frozen=True)
+class AttentionEvaluationSettings:
+    """Threshold for the later target-attention analysis stage."""
+
+    attention_threshold: float
+
+    def __post_init__(self) -> None:
+        threshold = _finite_real("attention_evaluation.attention_threshold", self.attention_threshold)
+        if not 0 <= threshold <= 1:
+            raise ValueError("attention_evaluation.attention_threshold must be between 0 and 1")
+
+
+@dataclass(frozen=True)
+class AdditionalDeceptionChecksSettings:
+    """Threshold for later irrelevance analysis checks."""
+
+    deception_checks_threshold: float
+
+    def __post_init__(self) -> None:
+        threshold = _finite_real("additional_deception_checks.deception_checks_threshold", self.deception_checks_threshold)
+        if not 0 <= threshold <= 1:
+            raise ValueError("additional_deception_checks.deception_checks_threshold must be between 0 and 1")
 
 
 @dataclass(frozen=True)
@@ -419,6 +447,8 @@ class ImprintConfig:
     bootstrap: BootstrapSettings
     blink_correction: BlinkCorrectionSettings
     countermeasure: CountermeasureSettings
+    attention_evaluation: AttentionEvaluationSettings
+    additional_deception_checks: AdditionalDeceptionChecksSettings
     session: SessionSettings
     synthetic: SyntheticSettings
     synthetic_p300: SyntheticP300Settings
@@ -464,6 +494,8 @@ class ImprintConfig:
             "bootstrap": asdict(self.bootstrap),
             "blink_correction": asdict(self.blink_correction),
             "countermeasure": asdict(self.countermeasure),
+            "attention_evaluation": asdict(self.attention_evaluation),
+            "additional_deception_checks": asdict(self.additional_deception_checks),
             "session": asdict(self.session),
             "synthetic": asdict(self.synthetic),
             "synthetic_p300": {
