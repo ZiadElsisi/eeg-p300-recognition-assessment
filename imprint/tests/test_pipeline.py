@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from imprint.config import load_config
 from imprint.core import EventLabel, StimulusEvent
@@ -9,6 +10,13 @@ from imprint.data.synthetic import (
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
 from imprint.analysis.bootstrap import evaluate_bootstrap
 from imprint.analysis.results import RecognitionDecision
+from imprint.analysis.results import ParticipantAnalysisResult
+import pytest
+from imprint.analysis.p300 import (
+    P300Measurement,
+    P300MeasurementSet,
+    P300Exclusion,
+)
 
 def test_pipeline_measures_synthetic_recording():
     config = load_config(
@@ -254,3 +262,118 @@ def test_recognition_inconclusive_insufficient_probes():
     assert result.result == RecognitionDecision.INCONCLUSIVE
     assert result.recognition_rate is None
     assert result.checks_dict["probe_count_check"].passed is False
+
+def test_participant_analysis_result():
+    from imprint.analysis.p300 import P300MeasurementSet
+
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    recognition = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=True,
+    )
+
+    measurements = P300MeasurementSet(
+        measurements=(),
+        exclusions=(),
+    )
+
+    result = ParticipantAnalysisResult(
+        participant_id="P001",
+        p300_measurements=measurements,
+        recognition=recognition,
+    )
+
+    assert result.participant_id == "P001"
+    assert result.recognition is recognition
+    assert result.p300_measurements is measurements
+    assert result.valid_measurement_count == 0
+    assert result.excluded_measurement_count == 0
+
+def test_participant_result_rejects_mixed_participants():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    recognition = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=True,
+    )
+
+    measurement = P300Measurement(
+        participant_id="P002",
+        trial_id="trial-001",
+        block_id="block-001",
+        event_type=EventLabel.PROBE,
+        event_sample_index=500,
+        epoch_index=0,
+        channel="Pz",
+        window_start_s=0.3,
+        window_end_s=0.6,
+        sample_count=75,
+        p300_amplitude_v=10e-6,
+    )
+
+    measurements = P300MeasurementSet(
+        measurements=(measurement,),
+        exclusions=(),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Measurement belongs to a different participant",
+    ):
+        ParticipantAnalysisResult(
+            participant_id="P001",
+            p300_measurements=measurements,
+            recognition=recognition,
+        )
+
+def test_participant_result_rejects_mixed_exclusions():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    recognition = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=True,
+    )
+
+    exclusion = P300Exclusion(
+        participant_id="P002",
+        trial_id="trial-001",
+        block_id="block-001",
+        event_type=EventLabel.PROBE,
+        event_sample_index=500,
+        epoch_index=0,
+        reason="Invalid epoch",
+    )
+
+    measurements = P300MeasurementSet(
+        measurements=(),
+        exclusions=(exclusion,),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Excluded epoch belongs to a different participant",
+    ):
+        ParticipantAnalysisResult(
+            participant_id="P001",
+            p300_measurements=measurements,
+            recognition=recognition,
+        )

@@ -1,5 +1,6 @@
 from enum import Enum
 from dataclasses import dataclass
+from .p300 import P300MeasurementSet
 class RecognitionDecision(Enum):
     RECOGNISE = "recognise"
     NOT_RECOGNISE = "doesn't recognise"
@@ -40,3 +41,34 @@ class RecognitionResult:
     recognition_rate: float| None
     total_rounds: int|None
     threshold: float|None
+
+@dataclass(frozen=True)
+class ParticipantAnalysisResult:
+    """Collect the analysis results for one participant."""
+
+    participant_id: str
+    p300_measurements: P300MeasurementSet
+    recognition: RecognitionResult
+
+    def __post_init__(self) -> None:
+        """Ensure all measurements belong to the same participant."""
+
+        for measurement in self.p300_measurements.measurements:
+            if measurement.participant_id != self.participant_id:
+                raise ValueError(
+                    "Measurement belongs to a different participant."
+                )
+
+        for exclusion in self.p300_measurements.exclusions:
+            if exclusion.participant_id != self.participant_id:
+                raise ValueError(
+                    "Excluded epoch belongs to a different participant."
+                )
+
+    @property
+    def valid_measurement_count(self) -> int:
+        return len(self.p300_measurements.measurements)
+
+    @property
+    def excluded_measurement_count(self) -> int:
+        return len(self.p300_measurements.exclusions)
