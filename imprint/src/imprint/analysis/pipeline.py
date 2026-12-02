@@ -1,0 +1,84 @@
+"""Source-independent participant analysis pipeline."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..config.settings import ImprintConfig
+from ..core.recording import Recording, ChannelInfo
+from ..core.events import StimulusEvent
+from ..processing.filtering import EEGFilter
+from ..processing.epoching import EEGEpoching
+from ..processing.baseline import BaselineCorrection
+from .p300 import P300MeasurementSet, measure_p300
+
+
+@dataclass(frozen=True)
+class _P300EpochAdapter:
+    """Adapt processed epochs to the P300 measurement contract."""
+
+    data: np.ndarray
+    sampling_rate_hz: float
+    channels: tuple[ChannelInfo, ...]
+    events: tuple[StimulusEvent, ...]
+    times: np.ndarray
+    signal_unit: str
+
+
+class ParticipantAnalysisPipeline:
+    """Coordinate processing and analysis for one recording."""
+
+    def __init__(self, config: ImprintConfig) -> None:
+        self.config = config
+
+    def measure(self, recording: Recording) -> P300MeasurementSet:
+        """Run the currently available processing stages."""
+
+        if not isinstance(recording, Recording):
+            raise TypeError("recording must be a Recording instance")
+
+        # Step 1: Filter continuous EEG.
+        filtered = EEGFilter(
+            self.config.filtering
+        ).transform(recording)
+
+        # Step 2: Extract stimulus-locked epochs.
+        epochs = EEGEpoching(
+            self.config.epoching
+        ).transform(filtered)
+
+        # Step 3: Apply baseline correction.
+        corrected_epochs = BaselineCorrection(
+            self.config.epoching
+        ).transform(epochs)
+
+        # Step 4: Build the epoch time axis.
+        sampling_rate = corrected_epochs.sampling_rate_hz
+
+        start_offset = round(
+            self.config.epoching.epoch_start_seconds
+            * sampling_rate
+        )
+
+        times = (
+            np.arange(corrected_epochs.data.shape[2])
+            + start_offset
+        ) / sampling_rate
+
+        # Step 5: Adapt epochs to the P300 input contract.
+        adapted_epochs = _P300EpochAdapter(
+            data=corrected_epochs.data,
+            sampling_rate_hz=sampling_rate,
+            channels=filtered.channels,
+            events=corrected_epochs.events,
+            times=times,
+            signal_unit=filtered.signal_unit,
+        )
+
+        # Step 6: Measure P300 amplitudes.
+        return measure_p300(
+            adapted_epochs,
+            self.config,
+        )
