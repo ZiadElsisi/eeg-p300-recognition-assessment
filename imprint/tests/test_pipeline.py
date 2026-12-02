@@ -8,6 +8,7 @@ from imprint.data.synthetic import (
 )
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
 from imprint.analysis.bootstrap import evaluate_bootstrap
+from imprint.analysis.results import RecognitionDecision
 
 def test_pipeline_measures_synthetic_recording():
     config = load_config(
@@ -159,3 +160,97 @@ def test_attention_check_missing_irrelevant():
 
     assert result.passed is False
     assert result.measured_value is None
+
+def test_recognition_positive():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=True,
+    )
+
+    assert result.result == RecognitionDecision.RECOGNISE
+    assert result.recognition_rate == 1.0
+    assert result.investigation_required is False
+
+
+def test_recognition_negative():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_recognition(
+        probe_amplitudes=[1e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=True,
+    )
+
+    assert result.result == RecognitionDecision.NOT_RECOGNISE
+    assert result.recognition_rate == 0.0
+    assert result.investigation_required is False
+
+
+def test_recognition_inconclusive_failed_attention():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[1e-6] * 10,
+        recording_quality=True,
+    )
+
+    assert result.result == RecognitionDecision.INCONCLUSIVE
+    assert result.recognition_rate is None
+    assert result.checks_dict["attention_check"].passed is False
+
+
+def test_recognition_inconclusive_poor_recording_quality():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 10,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=False,
+    )
+
+    assert result.result == RecognitionDecision.INCONCLUSIVE
+    assert result.recognition_rate is None
+    assert result.checks_dict["recording_quality_check"].passed is False
+
+
+def test_recognition_inconclusive_insufficient_probes():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_recognition(
+        probe_amplitudes=[10e-6] * 5,
+        irrelevant_amplitudes=[2e-6] * 20,
+        irrelevant_dict={
+            "image_1": [2e-6] * 10,
+            "image_2": [2e-6] * 10,
+        },
+        target_amplitudes=[12e-6] * 10,
+        recording_quality=True,
+    )
+
+    assert result.result == RecognitionDecision.INCONCLUSIVE
+    assert result.recognition_rate is None
+    assert result.checks_dict["probe_count_check"].passed is False

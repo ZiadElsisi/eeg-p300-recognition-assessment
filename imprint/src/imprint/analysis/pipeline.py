@@ -14,8 +14,15 @@ from ..processing.epoching import EEGEpoching
 from ..processing.baseline import BaselineCorrection
 from .p300 import P300MeasurementSet, measure_p300
 from .bootstrap import bootstrap, evaluate_bootstrap
-from .results import BootstrapResult, CheckResult
-from .recognition import evaluate_attention
+from .results import (
+    BootstrapResult,
+    CheckResult,
+    RecognitionResult,
+)
+from .recognition import (
+    evaluate_attention,
+    calculate_recognition_decision,
+)
 
 @dataclass(frozen=True)
 class _P300EpochAdapter:
@@ -127,4 +134,24 @@ class ParticipantAnalysisPipeline:
             target_amplitudes,
             irrelevant_amplitudes,
         )
+
+    def run_recognition(
+        self,
+        probe_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        irrelevant_dict: dict[str, list[float]],
+        target_amplitudes: list[float],
+        recording_quality: bool,
+    ) -> RecognitionResult:
+        """Run the participant recognition decision."""
+
+        return calculate_recognition_decision(
+            probe_amplitudes=probe_amplitudes,
+            irrelevant_amplitudes=irrelevant_amplitudes,
+            irrelevant_dict=irrelevant_dict,
+            target_amplitude=target_amplitudes,
+            recording_quality=recording_quality,
+        )
+
+
 
