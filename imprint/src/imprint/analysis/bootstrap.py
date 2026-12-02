@@ -1,6 +1,6 @@
 import numpy as np
-from imprint.src.imprint.analysis.results import BootstrapResult, BootstrapRoundResult
-from imprint.src.imprint.config.loader import load_config
+from .results import BootstrapResult, BootstrapRoundResult
+from ..config.loader import load_config
 
 config = load_config()
 # Bootstrap settings

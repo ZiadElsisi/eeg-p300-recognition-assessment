@@ -1,3 +1,6 @@
+from .p300 import P300MeasurementSet
+from ..core.events import EventLabel
+
 def data_preparation(
     p300_measurement_set: P300MeasurementSet
 ):
@@ -8,10 +11,10 @@ def data_preparation(
 
     for measurement in p300_measurement_set.measurements:
 
-        if measurement.event_type == EventType.PROBE:
+        if measurement.event_type == EventLabel.PROBE:
             probe_amplitudes.append(measurement.p300_amplitude_v)
 
-        elif measurement.event_type == EventType.IRRELEVANCE:
+        elif measurement.event_type == EventLabel.IRRELEVANCE:
             amplitude = measurement.p300_amplitude_v
             stimulus_id = measurement.stimulus_id
 
@@ -22,7 +25,7 @@ def data_preparation(
 
             irrelevant_dict[stimulus_id].append(amplitude)
 
-        elif measurement.event_type == EventType.TARGET:
+        elif measurement.event_type == EventLabel.TARGET:
             target_amplitudes.append(measurement.p300_amplitude_v)
 
     return (

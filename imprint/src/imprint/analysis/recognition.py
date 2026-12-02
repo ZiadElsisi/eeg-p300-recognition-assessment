@@ -1,7 +1,6 @@
-from imprint.src.imprint.analysis.bootstrap import bootstrap, evaluate_bootstrap
-from imprint.src.imprint.analysis.results import RecognitionResult,CheckResult,RecognitionDecision
-from imprint.src.imprint.config.loader import load_config
-
+from .bootstrap import bootstrap, evaluate_bootstrap
+from .results import RecognitionResult, CheckResult, RecognitionDecision
+from ..config.loader import load_config
 config = load_config()
 # Bootstrap settings
 iterations = config.bootstrap.iterations
