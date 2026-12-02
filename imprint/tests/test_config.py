@@ -25,6 +25,8 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.p300.channel == "Pz"
     assert config.p300.measurement_start_ms == pytest.approx(300.0)
     assert config.p300.measurement_end_ms == pytest.approx(600.0)
+    assert config.synthetic_p300.peak_latency_ms == pytest.approx(400.0)
+    assert dict(config.synthetic_p300.channel_gains)["Pz"] == pytest.approx(1.0)
     assert config.bootstrap.comparison_groups == ("Probe", "Irrelevance")
     assert config.bootstrap.iterations == 1000
     assert config.bootstrap.minimum_probe_epochs == 10
@@ -85,6 +87,29 @@ def test_invalid_overrides_are_rejected(overrides, message):
 def test_unknown_configuration_settings_are_rejected():
     with pytest.raises(ValueError, match="Unknown setting.*signal"):
         load_config(overrides={"signal": {"mystery": 1}})
+
+
+@pytest.mark.parametrize(
+    "overrides, message",
+    [
+        ({"synthetic_p300": {"peak_latency_ms": 0}}, "peak_latency_ms must be positive"),
+        ({"synthetic_p300": {"width_ms": -1}}, "width_ms must be positive"),
+        ({"synthetic_p300": {"recognized_amplitude_uv": -1}}, "recognized_amplitude_uv must be non-negative"),
+        ({"synthetic_p300": {"reduced_attention_amplitude_scale": 1.1}}, "must be between 0 and 1"),
+        ({"synthetic_p300": {"trial_latency_sd_ms": -1}}, "trial_latency_sd_ms must be non-negative"),
+        ({"synthetic_p300": {"channel_gains": {"Pz": 0}}}, "primary P300 channel gain must be positive"),
+    ],
+)
+def test_invalid_synthetic_p300_settings_are_rejected(overrides, message):
+    with pytest.raises(ValueError, match=message):
+        load_config(overrides=overrides)
+
+
+def test_effective_config_serializes_synthetic_p300_settings():
+    config = load_config()
+    effective = config.to_dict()
+    assert effective["synthetic_p300"]["peak_latency_ms"] == pytest.approx(400.0)
+    assert effective["synthetic_p300"]["channel_gains"]["Pz"] == pytest.approx(1.0)
 
 
 def test_effective_config_can_be_serialized(tmp_path):

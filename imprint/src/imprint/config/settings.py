@@ -150,6 +150,55 @@ class P300Settings:
 
 
 @dataclass(frozen=True)
+class SyntheticP300Settings:
+    """Provisional event-related waveform and channel distribution settings."""
+
+    peak_latency_ms: float
+    width_ms: float
+    recognized_amplitude_uv: float
+    baseline_amplitude_uv: float
+    target_amplitude_uv: float
+    selected_irrelevance_amplitude_uv: float
+    selected_irrelevance_count: int
+    reduced_attention_amplitude_scale: float
+    trial_amplitude_sd_uv: float
+    trial_latency_sd_ms: float
+    channel_gains: tuple[tuple[str, float], ...]
+
+    def __post_init__(self) -> None:
+        if _finite_real("synthetic_p300.peak_latency_ms", self.peak_latency_ms) <= 0:
+            raise ValueError("synthetic_p300.peak_latency_ms must be positive")
+        if _finite_real("synthetic_p300.width_ms", self.width_ms) <= 0:
+            raise ValueError("synthetic_p300.width_ms must be positive")
+        for name in (
+            "recognized_amplitude_uv", "baseline_amplitude_uv", "target_amplitude_uv",
+            "selected_irrelevance_amplitude_uv", "trial_amplitude_sd_uv",
+        ):
+            if _finite_real(f"synthetic_p300.{name}", getattr(self, name)) < 0:
+                raise ValueError(f"synthetic_p300.{name} must be non-negative")
+        if self.selected_irrelevance_count and not (
+            abs(self.selected_irrelevance_amplitude_uv - self.recognized_amplitude_uv)
+            < abs(self.baseline_amplitude_uv - self.recognized_amplitude_uv)
+        ):
+            raise ValueError(
+                "synthetic_p300 selected Irrelevance amplitude must be closer to the recognized level than baseline"
+            )
+        scale = _finite_real("synthetic_p300.reduced_attention_amplitude_scale", self.reduced_attention_amplitude_scale)
+        if not 0 <= scale <= 1:
+            raise ValueError("synthetic_p300.reduced_attention_amplitude_scale must be between 0 and 1")
+        if _finite_real("synthetic_p300.trial_latency_sd_ms", self.trial_latency_sd_ms) < 0:
+            raise ValueError("synthetic_p300.trial_latency_sd_ms must be non-negative")
+        _nonnegative_int("synthetic_p300.selected_irrelevance_count", self.selected_irrelevance_count)
+        if not self.channel_gains:
+            raise ValueError("synthetic_p300.channel_gains must not be empty")
+        names = [name for name, _ in self.channel_gains]
+        _names("synthetic_p300.channel_gains", tuple(names))
+        for name, gain in self.channel_gains:
+            if _finite_real(f"synthetic_p300.channel_gains.{name}", gain) < 0:
+                raise ValueError(f"synthetic_p300.channel_gains.{name} must be non-negative")
+
+
+@dataclass(frozen=True)
 class BootstrapSettings:
     iterations: int
     recognition_threshold: float
@@ -402,6 +451,7 @@ class ImprintConfig:
     additional_deception_checks: AdditionalDeceptionChecksSettings
     session: SessionSettings
     synthetic: SyntheticSettings
+    synthetic_p300: SyntheticP300Settings
     reproducibility: ReproducibilitySettings
     keep_proxy_labels_explicit: bool
     reporting_output_directory: str
@@ -420,6 +470,11 @@ class ImprintConfig:
             raise ValueError("synthetic sampling rate must match signal.sampling_rate")
         if self.synthetic.seed != self.reproducibility.default_seed:
             raise ValueError("synthetic seed must come from reproducibility.default_seed")
+        gains = dict(self.synthetic_p300.channel_gains)
+        if set(gains) != set(self.signal.brain_channels):
+            raise ValueError("synthetic_p300.channel_gains must define each configured brain channel exactly once")
+        if gains.get(self.signal.primary_p300_channel, 0.0) <= 0:
+            raise ValueError("synthetic_p300 primary P300 channel gain must be positive")
         if not isinstance(self.keep_proxy_labels_explicit, bool):
             raise ValueError("evaluation.keep_proxy_labels_explicit must be a boolean")
         if not self.reporting_output_directory.strip():
@@ -443,6 +498,10 @@ class ImprintConfig:
             "additional_deception_checks": asdict(self.additional_deception_checks),
             "session": asdict(self.session),
             "synthetic": asdict(self.synthetic),
+            "synthetic_p300": {
+                **asdict(self.synthetic_p300),
+                "channel_gains": dict(self.synthetic_p300.channel_gains),
+            },
             "reproducibility": asdict(self.reproducibility),
             "evaluation": {"keep_proxy_labels_explicit": self.keep_proxy_labels_explicit},
             "reporting": {

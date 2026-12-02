@@ -91,7 +91,59 @@ def test_event_samples_must_be_within_recording():
         make_recording(events=(outside,))
 
 
+def test_event_sample_index_must_match_onset_and_sampling_rate():
+    inconsistent = StimulusEvent("P01", "T03", "B01", EventLabel.PROBE, 0.1, 26)
+    with pytest.raises(ValueError, match="does not match onset_time_s"):
+        make_recording(events=(inconsistent,))
+
+
 @pytest.mark.parametrize("key", ["condition", "participant_condition", "ground_truth", "countermeasure_label"])
 def test_analysis_facing_recording_rejects_evaluation_only_metadata(key):
     with pytest.raises(ValueError, match="evaluation-only"):
         make_recording(metadata={"nested": {key: "hidden label"}})
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "KNOWING", "KNOWS", "INNOCENT", "DOES_NOT_KNOW",
+        "COUNTERMEASURES", "INATTENTIVE", "DELIBERATE_PROBE_BLINKERS",
+    ],
+)
+def test_observable_metadata_and_channel_names_reject_condition_labels(label):
+    with pytest.raises(ValueError, match="must not encode"):
+        make_recording(metadata={"nested": {"description": f"cohort-{label}-001"}})
+    with pytest.raises(ValueError, match="must not encode"):
+        ChannelInfo(f"channel-{label}", ChannelRole.BRAIN)
+
+
+@pytest.mark.parametrize("identifier_field", ["participant_id", "trial_id", "block_id"])
+def test_event_identifiers_reject_condition_labels_but_keep_event_categories(identifier_field):
+    identifiers = {
+        "participant_id": "P001-INATTENTIVE",
+        "trial_id": "trial-INATTENTIVE-01",
+        "block_id": "block-INATTENTIVE-01",
+    }
+    with pytest.raises(ValueError, match="must not encode"):
+        StimulusEvent(
+            participant_id=identifiers["participant_id"] if identifier_field == "participant_id" else "P001",
+            trial_id=identifiers["trial_id"] if identifier_field == "trial_id" else "T01",
+            block_id=identifiers["block_id"] if identifier_field == "block_id" else "B001",
+            label=EventLabel.PROBE,
+            onset_time_s=0.1,
+            sample_index=25,
+        )
+    event = StimulusEvent("P001", "T01", "B01", EventLabel.PROBE, 0.1, 25)
+    assert event.label is EventLabel.PROBE
+
+
+def test_nested_metadata_is_frozen_so_later_mutation_cannot_add_truth():
+    nested = {"details": ["source run"]}
+    recording = make_recording(metadata={"provenance": nested})
+
+    nested["condition"] = "INATTENTIVE"
+    nested["details"].append("INATTENTIVE")
+    assert "condition" not in recording.metadata["provenance"]
+    assert recording.metadata["provenance"]["details"] == ("source run",)
+    with pytest.raises(TypeError):
+        recording.metadata["provenance"]["condition"] = "INATTENTIVE"

@@ -25,6 +25,7 @@ from .settings import (
     SessionSettings,
     SignalSettings,
     SyntheticSettings,
+    SyntheticP300Settings,
 )
 
 
@@ -272,6 +273,27 @@ def _build_config(data: object) -> ImprintConfig:
         drift_component_weight_range=tuple(_required(synthetic_data, "synthetic", "drift_component_weight_range")),
     )
 
+    synthetic_p300_data = _table(root["synthetic_p300"], "synthetic_p300")
+    _keys(synthetic_p300_data, "synthetic_p300", {
+        "peak_latency_ms", "width_ms", "recognized_amplitude_uv", "baseline_amplitude_uv",
+        "target_amplitude_uv", "selected_irrelevance_amplitude_uv", "selected_irrelevance_count",
+        "reduced_attention_amplitude_scale", "trial_amplitude_sd_uv", "trial_latency_sd_ms", "channel_gains",
+    })
+    channel_gains_data = _table(_required(synthetic_p300_data, "synthetic_p300", "channel_gains"), "synthetic_p300.channel_gains")
+    synthetic_p300 = SyntheticP300Settings(
+        peak_latency_ms=_required(synthetic_p300_data, "synthetic_p300", "peak_latency_ms"),
+        width_ms=_required(synthetic_p300_data, "synthetic_p300", "width_ms"),
+        recognized_amplitude_uv=_required(synthetic_p300_data, "synthetic_p300", "recognized_amplitude_uv"),
+        baseline_amplitude_uv=_required(synthetic_p300_data, "synthetic_p300", "baseline_amplitude_uv"),
+        target_amplitude_uv=_required(synthetic_p300_data, "synthetic_p300", "target_amplitude_uv"),
+        selected_irrelevance_amplitude_uv=_required(synthetic_p300_data, "synthetic_p300", "selected_irrelevance_amplitude_uv"),
+        selected_irrelevance_count=_required(synthetic_p300_data, "synthetic_p300", "selected_irrelevance_count"),
+        reduced_attention_amplitude_scale=_required(synthetic_p300_data, "synthetic_p300", "reduced_attention_amplitude_scale"),
+        trial_amplitude_sd_uv=_required(synthetic_p300_data, "synthetic_p300", "trial_amplitude_sd_uv"),
+        trial_latency_sd_ms=_required(synthetic_p300_data, "synthetic_p300", "trial_latency_sd_ms"),
+        channel_gains=tuple((name, gain) for name, gain in channel_gains_data.items()),
+    )
+
     evaluation_data = _table(root["evaluation"], "evaluation")
     _keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
     reporting_data = _table(root["reporting"], "reporting")
@@ -290,6 +312,7 @@ def _build_config(data: object) -> ImprintConfig:
         additional_deception_checks=additional_deception_checks,
         session=session,
         synthetic=synthetic,
+        synthetic_p300=synthetic_p300,
         reproducibility=reproducibility,
         keep_proxy_labels_explicit=_required(evaluation_data, "evaluation", "keep_proxy_labels_explicit"),
         reporting_output_directory=_required(reporting_data, "reporting", "output_directory"),

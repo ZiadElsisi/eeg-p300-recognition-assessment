@@ -7,7 +7,7 @@ import pytest
 
 from imprint.config import GeneratorConfig, load_config
 from imprint.data.synthetic.events import EventLabel, StimulusEvent
-from imprint.data.synthetic.participant import (
+from imprint.evaluation.ground_truth import (
     Participant,
     ParticipantCohort,
     ParticipantCondition,
@@ -30,12 +30,8 @@ def config():
 
 @pytest.fixture
 def participant():
-    """Create a test participant."""
-
-    return Participant(
-        participant_id="P001",
-        condition=ParticipantCondition.KNOWS,
-    )
+    """Production scheduling receives only this opaque ID."""
+    return "P001"
 
 
 def test_participant_conditions():
@@ -52,6 +48,23 @@ def test_participant_rejects_empty_id():
         Participant(
             participant_id="",
             condition=ParticipantCondition.KNOWS,
+        )
+
+
+def test_participant_rejects_condition_encoded_identifier():
+    with pytest.raises(ValueError, match="must not encode"):
+        Participant("P001-INATTENTIVE", ParticipantCondition.INATTENTIVE)
+
+
+@pytest.mark.parametrize("condition_label", [condition.value for condition in ParticipantCondition])
+def test_event_scheduler_rejects_condition_coded_participant_id(config, condition_label):
+    with pytest.raises(ValueError, match="must not encode"):
+        generate_event_schedule(
+            cfg=config,
+            participant_id=f"P001-{condition_label}",
+            n_probe=1,
+            n_irrelevance=1,
+            n_target=1,
         )
 
 
@@ -132,7 +145,7 @@ def test_schedule_event_counts(config, participant):
 
     events = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=3,
         n_irrelevance=4,
         n_target=2,
@@ -152,7 +165,7 @@ def test_schedule_sample_indices(config, participant):
 
     events = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=2,
         n_irrelevance=1,
         n_target=1,
@@ -172,7 +185,7 @@ def test_schedule_sample_indices(config, participant):
 def test_schedule_assigns_a_single_default_block(config, participant):
     events = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=2,
         n_irrelevance=2,
         n_target=1,
@@ -184,7 +197,7 @@ def test_schedule_assigns_a_single_default_block(config, participant):
 def test_schedule_assigns_configured_blocks_by_trial_order(config, participant):
     events = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=3,
         n_irrelevance=3,
         n_target=2,
@@ -208,7 +221,7 @@ def test_schedule_rejects_invalid_block_size(config, participant, trials_per_blo
     with pytest.raises(ValueError, match="trials_per_block"):
         generate_event_schedule(
             cfg=config,
-            participant=participant,
+            participant_id=participant,
             n_probe=1,
             n_irrelevance=1,
             n_target=1,
@@ -221,7 +234,7 @@ def test_schedule_is_reproducible(config, participant):
 
     first_schedule = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=3,
         n_irrelevance=3,
         n_target=2,
@@ -230,7 +243,7 @@ def test_schedule_is_reproducible(config, participant):
 
     second_schedule = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=3,
         n_irrelevance=3,
         n_target=2,
@@ -245,7 +258,7 @@ def test_schedule_uses_config_seed_by_default(config, participant):
 
     first_schedule = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=2,
         n_irrelevance=2,
         n_target=1,
@@ -253,7 +266,7 @@ def test_schedule_uses_config_seed_by_default(config, participant):
 
     second_schedule = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=2,
         n_irrelevance=2,
         n_target=1,
@@ -268,14 +281,14 @@ def test_schedule_keeps_condition_separate(config, participant):
 
     events = generate_event_schedule(
         cfg=config,
-        participant=participant,
+        participant_id=participant,
         n_probe=1,
         n_irrelevance=1,
         n_target=1,
     )
 
     for event in events:
-        assert event.participant_id == participant.participant_id
+        assert event.participant_id == participant
         assert not hasattr(event, "condition")
 
 
@@ -285,7 +298,7 @@ def test_schedule_rejects_zero_events(config, participant):
     with pytest.raises(ValueError):
         generate_event_schedule(
             cfg=config,
-            participant=participant,
+            participant_id=participant,
             n_probe=0,
             n_irrelevance=0,
             n_target=0,
@@ -298,7 +311,7 @@ def test_schedule_rejects_negative_event_count(config, participant):
     with pytest.raises(ValueError):
         generate_event_schedule(
             cfg=config,
-            participant=participant,
+            participant_id=participant,
             n_probe=-1,
             n_irrelevance=2,
             n_target=1,
@@ -311,7 +324,7 @@ def test_schedule_rejects_events_outside_recording(config, participant):
     with pytest.raises(ValueError):
         generate_event_schedule(
             cfg=config,
-            participant=participant,
+            participant_id=participant,
             n_probe=5,
             n_irrelevance=5,
             n_target=5,
@@ -326,7 +339,7 @@ def test_schedule_rejects_events_at_same_sample(config, participant):
     with pytest.raises(ValueError):
         generate_event_schedule(
             cfg=config,
-            participant=participant,
+            participant_id=participant,
             n_probe=2,
             n_irrelevance=0,
             n_target=0,
@@ -341,7 +354,7 @@ def test_schedule_rejects_negative_seed(config, participant):
     with pytest.raises(ValueError):
         generate_event_schedule(
             cfg=config,
-            participant=participant,
+            participant_id=participant,
             n_probe=1,
             n_irrelevance=1,
             n_target=1,
@@ -352,8 +365,8 @@ def test_schedule_rejects_negative_seed(config, participant):
 def test_full_config_drives_approved_session_counts_timing_and_blocks(participant):
     config = load_config()
 
-    events = generate_event_schedule(cfg=config, participant=participant)
-    repeated = generate_event_schedule(cfg=config, participant=participant)
+    events = generate_event_schedule(cfg=config, participant_id=participant)
+    repeated = generate_event_schedule(cfg=config, participant_id=participant)
 
     assert events == repeated
     assert len(events) == config.session.total_trials == 480

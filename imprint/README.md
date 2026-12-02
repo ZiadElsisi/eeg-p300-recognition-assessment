@@ -48,11 +48,29 @@ bootstrap_iterations = config.bootstrap.iterations
 
 The loader rejects missing or unknown sections and keys, malformed TOML, invalid individual values, and invalid relationships such as mismatched channel counts, baseline outside the epoch, filter cutoffs at or beyond Nyquist, and trial counts that cannot divide evenly among blocks.
 
+Synthetic generation accepts a root `seed`; `SyntheticDataSource(..., seed=..., participant_id=...)` can override it per run. Named component and event streams are derived from stable stream IDs and a SHA-256 participant key, so repeating a participant/root-seed pair reproduces its output and generating participants in a different order does not change their data. `Recording.metadata` stores the root seed, RNG strategy/stream provenance, effective configuration JSON and digest, and the realized duration/sample count. The effective configuration records a source-level seed override.
+
+`[synthetic].duration_s` (10 seconds by default) is used for standalone generation without a schedule. Full experiment generation calls `generate_synthetic_cohort(config, cohort)`; it creates each participant's complete event schedule first, then `SyntheticDataSource` calculates duration from the latest actual onset. The 2–3 second intervals are onset-to-onset, so picture duration is not added between trials. Recording length is the later of the configured initial lead-in and the final event onset plus its required margin: at least the 300 ms picture duration, or the longer P300 support when P300 is enabled. The provisional Gaussian has explicit finite support through four width SDs after its peak; latency jitter is clipped to three configured SDs. Samples are allocated as `ceil(duration_s * sampling_rate)` and the realized duration is `n_samples / sampling_rate`. The approximate 20-minute session value does not constrain recording length.
+
+Background EEG generation remains separate from the optional synthetic P300 component. To add event-locked P300 waveforms, pass a `P300ResponseProfile` to `SyntheticDataSource` with the event tuple. The evaluation-only `generate_synthetic_cohort(config, cohort, events_by_participant=None)` helper can generate the session schedule itself or accept a supplied schedule, maps each cohort condition to a numeric profile, then calls the source; it returns ordinary `Recording` objects without condition fields or labels. The generator itself sees only that profile and the stimulus events. The Gaussian waveform, amplitudes, channel gains, timing support, and condition mapping are provisional simulation assumptions, not validated physiology. Probe/Irrelevance/Target event responses are supported; blink artifacts and filtering, epoching, analysis, and decisions are not implemented. The separate 48-level background/noise/repetition grid and 800-person design shown in the study plan are also not implemented by this P300 task.
+
+The current provisional condition mapping is:
+
+| Evaluation condition | Synthetic response profile |
+|---|---|
+| Knowing | Probe amplitude exceeds Irrelevance; Target also receives a response. |
+| Innocent | Probe and Irrelevance amplitudes match; Target receives a response. |
+| Countermeasures | Knowing profile plus a seeded selection of configured Irrelevance trials elevated to a Probe-like amplitude. This is a simplified scenario, not a behavioral model. |
+| Inattentive | Probe, Irrelevance, and Target amplitudes are scaled down, weakening the attention-check response. |
+| Deliberate Probe Blinkers | Same neural response profile as Knowing; no blink artifact is generated. |
+
+The default provisional model uses a 400 ms peak latency, 100 ms Gaussian width, 8 µV recognized/Target responses, 2 µV baseline responses, 0.5 µV trial amplitude standard deviation, and 0 ms latency jitter. Pz receives the largest configured gain, other brain channels receive smaller per-name gains, and eye channels receive none. These values exist to control reproducible test simulations; they are not claims about validated physiology.
+
 ## Configuration decisions
 
 The TOML comments identify approved values, existing implementation defaults, inferred choices, and unresolved decisions. The approved experiment settings include six brain channels (`Fz`, `Cz`, `Pz`, `P3`, `P4`, `Oz`) plus two eye channels (eight acquisition channels total), 0.1–30 Hz filtering, −0.2 to 1.5 second epochs, a −0.2 to 0 second baseline, 150 µV peak-to-peak brain-channel rejection, Pz mean amplitude from 300–600 ms, Probe/Irrelevance comparison, a minimum of 10 Probe epochs, 1,000 bootstrap iterations, a 0.90 recognition threshold, and the 12-picture, 480-trial, four-block session design.
 
-The existing synthetic generator values are retained as implementation defaults and labeled provisional; they are not presented as approved physiological parameters. The TOML leaves eye-channel/device names, filter order, bootstrap resampling method, and Fisher-test significance level unset because those decisions are not established. The two-set interpretation of the probe pictures and the approximate duration are marked inferred. No future filtering, epoching, artifact, bootstrap, recognition, or hardware algorithms are implemented by this configuration task.
+The existing synthetic generator values and the new `[synthetic_p300]` waveform/channel settings are labeled provisional; they are not presented as approved physiological parameters. `[p300]` configures analysis measurement, while `[synthetic_p300]` configures the generated event-related waveform. The TOML leaves eye-channel/device names, filter order, bootstrap resampling method, and Fisher-test significance level unset because those decisions are not established. The two-set interpretation of the probe pictures and the approximate duration are marked inferred. Filtering, epoching, artifact handling, bootstrap, recognition, and hardware algorithms are not implemented.
 
 ## Extending configuration
 
@@ -74,4 +92,4 @@ recording = source.load()
 
 The adapter uses central sampling, channel, duration, and seed settings. Existing synthetic background components are preserved, and same-seed generation is repeatable. Generic `EYE_HORIZONTAL` and `EYE_VERTICAL` labels identify the two planned eye roles only when exact channel names are unset; they are not approved physical input names. The adapter does not create events or participant condition truth.
 
-A shared Recording/source contract and initial synthetic adapter now exist. Full CIT waveform generation, preprocessing, participant analysis, evaluation, report generation, ERP Core adapter, CLI, and end-to-end processing workflow remain future work.
+A shared Recording/source contract and initial synthetic adapter now exist. An opt-in provisional Gaussian P300 component and evaluation-only condition-to-profile orchestration are implemented. Blink artifacts, preprocessing, participant analysis, study metrics, report generation, ERP Core adapter, CLI, and end-to-end processing workflow remain future work.

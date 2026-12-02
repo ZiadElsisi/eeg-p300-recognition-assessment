@@ -91,6 +91,8 @@ legacy_fixed_inter_event_interval_seconds = 1.0 # PROVISIONAL old API default; n
 
 [synthetic]
 # PROVISIONAL existing generator defaults; do not interpret as approved physiology.
+# duration_s is the standalone/no-schedule default. Full scheduled experiments
+# derive duration from their last event and required picture/P300 response margin.
 duration_s = 10.0
 brain_noise_uv = 8.0
 alpha_uv = 10.0
@@ -105,6 +107,30 @@ alpha_envelope_modulation = 0.3               # PROVISIONAL existing implementat
 line_channel_gain_range = [0.7, 1.3]          # PROVISIONAL existing implementation.
 drift_component_count = 3                     # PROVISIONAL existing implementation.
 drift_component_weight_range = [0.3, 1.0]     # PROVISIONAL existing implementation.
+
+[synthetic_p300]
+# All values in this section are PROVISIONAL simulation controls, not validated
+# physiological measurements. The Gaussian is a simple event-related test model.
+peak_latency_ms = 400.0
+width_ms = 100.0
+recognized_amplitude_uv = 8.0
+baseline_amplitude_uv = 2.0
+target_amplitude_uv = 8.0
+selected_irrelevance_amplitude_uv = 8.0
+selected_irrelevance_count = 1
+reduced_attention_amplitude_scale = 0.2
+trial_amplitude_sd_uv = 0.5
+trial_latency_sd_ms = 0.0             # No latency jitter until scientifically justified.
+
+[synthetic_p300.channel_gains]
+# Provisional relative gains; the Pz focus is a modeling assumption, not a
+# validated scalp topography. Eye channels are intentionally omitted (gain 0).
+Fz = 0.50
+Cz = 0.75
+Pz = 1.00
+P3 = 0.50
+P4 = 0.50
+Oz = 0.40
 
 [reproducibility]
 default_seed = 42                # Existing generator seed; the sole default RNG seed.

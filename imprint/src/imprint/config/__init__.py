@@ -19,6 +19,7 @@ from .settings import (
     SessionSettings,
     SignalSettings,
     SyntheticSettings,
+    SyntheticP300Settings,
 )
 
 
@@ -51,6 +52,7 @@ __all__ = [
     "SessionSettings",
     "SignalSettings",
     "SyntheticSettings",
+    "SyntheticP300Settings",
     "default_config_path",
     "load_config",
 ]

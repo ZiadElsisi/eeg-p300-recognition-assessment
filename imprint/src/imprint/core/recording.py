@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from .events import StimulusEvent
+from .identifiers import validate_observable_text
 
 
 class ChannelRole(str, Enum):
@@ -41,6 +42,7 @@ class ChannelInfo:
             raise ValueError("channel.name must be a non-empty string")
         if not isinstance(self.role, ChannelRole):
             raise ValueError("channel.role must be a ChannelRole value")
+        validate_observable_text(self.name, field="channel.name")
         if self.unit is not None and self.unit != "V":
             raise ValueError("channel.unit must be canonical volts ('V') when specified")
 
@@ -57,16 +59,27 @@ _EVALUATION_FIELDS = {
 }
 
 
-def _check_metadata(value: Any, path: str = "metadata") -> None:
-    """Reject condition/truth fields, including when nested in metadata."""
+def _freeze_metadata(value: Any, path: str = "metadata") -> Any:
+    """Validate and recursively freeze metadata values before exposing them."""
     if isinstance(value, Mapping):
+        frozen: dict[Any, Any] = {}
         for key, item in value.items():
             if isinstance(key, str) and key.casefold() in _EVALUATION_FIELDS:
                 raise ValueError(f"{path} must not contain evaluation-only field {key!r}")
-            _check_metadata(item, f"{path}.{key}")
-    elif isinstance(value, (list, tuple)):
-        for index, item in enumerate(value):
-            _check_metadata(item, f"{path}[{index}]")
+            if isinstance(key, str):
+                validate_observable_text(key, field=f"{path} key")
+            frozen[key] = _freeze_metadata(item, f"{path}.{key}")
+        return MappingProxyType(frozen)
+    if isinstance(value, (list, tuple)):
+        return tuple(
+            _freeze_metadata(item, f"{path}[{index}]")
+            for index, item in enumerate(value)
+        )
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_freeze_metadata(item, f"{path}[]") for item in value)
+    if isinstance(value, str):
+        validate_observable_text(value, field=path)
+    return value
 
 
 @dataclass(frozen=True)
@@ -130,6 +143,12 @@ class Recording:
         ):
             raise TypeError("events must be a tuple of StimulusEvent values")
         for event in self.events:
+            expected_index = round(event.onset_time_s * float(self.sampling_rate_hz))
+            if event.sample_index != expected_index:
+                raise ValueError(
+                    f"event sample_index {event.sample_index} does not match onset_time_s "
+                    f"at sampling_rate_hz (expected {expected_index})"
+                )
             if event.sample_index >= self.data.shape[1]:
                 last_sample = self.data.shape[1] - 1
                 raise ValueError(
@@ -140,8 +159,8 @@ class Recording:
     def _validate_metadata(self) -> None:
         if not isinstance(self.metadata, Mapping):
             raise TypeError("metadata must be a mapping")
-        _check_metadata(self.metadata)
-        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        frozen = _freeze_metadata(self.metadata)
+        object.__setattr__(self, "metadata", frozen)
 
     @property
     def n_channels(self) -> int:
