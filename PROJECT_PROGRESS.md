@@ -2,13 +2,13 @@
 
 **Scope:** This document records the Imprint sub-project in `imprint/` only. The separate legacy EEG research workflow at repository root is intentionally outside this audit. Source code is authoritative; the Imprint README, task audit, and configuration comments are supporting evidence, not proof that planned algorithms exist.
 
-**Last inspected:** 2026-12-01. The working tree contains prior uncommitted Imprint task changes. This update adds the opt-in synthetic P300 component, evaluation-only condition-profile orchestration, config and tests; unrelated changes were preserved.
+**Last inspected:** 2026-12-02 at commit `2e326d5`. The full Imprint test suite currently fails during collection because the default TOML contains sections the loader rejects. See the fresh [38-task audit](</Users/ziadelsisi/Hello World/Projects/Graduation Project /eeg-p300-recognition-assessment/imprint/IMPRINT_38_TASK_PROGRESS_AUDIT.md>).
 
 ## 1. Project Overview
 
 Imprint is a Python package for a P300 Concealed Information Test (CIT) research workflow. The intended workflow is to obtain continuous EEG, filter and epoch it, reject artifacts, measure P300 responses, make participant-level decisions, and evaluate those decisions against separately stored participant condition truth.
 
-**Current phase:** foundational contracts, typed configuration, synthetic background EEG, event schedules, evaluation-only participant conditions, and an opt-in provisional event-related P300 model exist. Filtering, epoching, analysis, decisions, and study metrics are not implemented. No end-to-end CIT recognition result can currently be produced by Imprint.
+**Current phase:** core recording contracts, synthetic background/P300 code, event schedules, evaluation-only participant conditions, and a filtering implementation exist. Default config loading is broken, filtering tests cannot collect, and the analysis modules are unverified prototypes with broken imports/missing types. No end-to-end CIT recognition result can currently be produced by Imprint.
 
 **Technologies:** Python 3.11+, NumPy, TOML (`tomllib`), setuptools; pytest is an optional test dependency. Runtime package metadata declares NumPy only. The configured synthetic generator uses NumPy. No MNE/MOABB adapter or hardware integration exists in Imprint.
 
@@ -17,7 +17,7 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT) research
 ```mermaid
 flowchart LR
   T[configs/default.toml] --> L[config.load_config]
-  L --> C[Immutable ImprintConfig]
+  L --> C[ImprintConfig: currently blocked]
   C --> E[Evaluation-only experiment orchestration]
   E --> Sch[Generate complete event schedule]
   Sch -->|events determine duration| S[SyntheticDataSource]
@@ -28,7 +28,7 @@ flowchart LR
   P[ParticipantCohort truth] --> E
   Sch --> Ev[StimulusEvent values]
   Ev --> S
-  R --> F[Future processing, analysis, reporting]
+  R --> F[Filtering prototype; no connected analysis pipeline]
 ```
 
 The evaluation-only condition/profile mapper, background and optional P300 generation, synthetic source, shared contracts, and event/participant scheduling paths are implemented. The boxes marked future are architectural destinations, not existing behavior.
@@ -37,12 +37,14 @@ The evaluation-only condition/profile mapper, background and optional P300 gener
 
 | Component | Responsibility and location | Receives / produces | Dependencies and consumers | State |
 |---|---|---|---|---|
-| Configuration | `imprint/src/imprint/config/` and `imprint/configs/default.toml`; explicit TOML parser creates frozen setting dataclasses. | TOML path and optional nested overrides → `ImprintConfig`; can serialize effective settings. | Used by the synthetic generator, data source, and schedule. | Implemented. |
+| Configuration | `imprint/src/imprint/config/` and `imprint/configs/default.toml`; explicit TOML parser creates frozen setting dataclasses. | TOML path and optional nested overrides → `ImprintConfig`; can serialize effective settings. | Used by synthetic generation and intended analysis. | **Blocked:** default TOML has two sections absent from loader's allowed sections; loader calls `load_config()` during import. |
 | Core contracts | `imprint/src/imprint/core/`; `Recording`, `StimulusEvent`, `ChannelInfo`, `DataSource`, and observable-text validation. | Array, sampling rate, channel metadata, event tuple, descriptive metadata → validated recording; label-coded text is rejected from analysis-facing identifiers and metadata. | Synthetic source implements `DataSource`; future sources and processing modules use these contracts. | Implemented baseline. |
 | Synthetic EEG | `imprint/src/imprint/data/synthetic/`; background components, P300 component, composition, adapter. | Config plus optional events and numeric response profile → continuous signal `(channels, samples)` in volts; source wraps it in `Recording`. | Uses NumPy and central config. P300 is opt-in and provisional; the generator receives no participant condition. | Implemented signal model; not physiologically validated. |
 | Synthetic participant identity and schedule | `data/synthetic/events.py`, `schedule.py`. | Opaque participant ID plus schedule settings → event records without condition data. | Schedule uses config and core event contract only. | Implemented. |
 | Evaluation truth | `evaluation/ground_truth.py`. | Participant IDs and exact condition counts → separately serializable cohort; recording ID + cohort → evaluation condition. | Evaluation package depends on the shared `Recording` contract for lookup. No production module depends on it. | Implemented boundary; study-level metrics remain future work. |
-| Future scientific processing | `processing/`, `analysis/`, `reporting/`, `cli/`. | Intended to consume recordings, events, and config. | No substantive implementation found in these package modules. | Not implemented. |
+| EEG processing | `processing/filtering.py`. | `Recording` plus validated filter settings → filtered `Recording`. | Zero-phase Butterworth SOS filter; dedicated tests exist. | Filtering code exists but test import is blocked by configuration failure; epoching, baseline, and artifact rejection are absent. |
+| Participant analysis | `analysis/bootstrap.py`, `data_preparation.py`, `recognition.py`, `results.py`. | Intended to convert measurements into checks and decisions. | Prototype bootstrap/decision code and result dataclasses. | Not operational: broken import paths, undefined measurement/event types, module-level config, and no tests or pipeline integration. |
+| Reporting and CLI | `reporting/`, `cli/`. | Intended reports and commands. | No substantive implementation found. | Not implemented. |
 | Future ERP Core source | `data/erp_core/`. | Intended external data adapter. | No adapter implementation found. | Not implemented. |
 
 Boundary: `core/identifiers.py` rejects known condition labels from observable text. This is applied to channel names, event participant/trial/block IDs, metadata keys and string values, synthetic participant/recording IDs, and scheduled participant IDs. `ParticipantCondition`, `Participant`, and `ParticipantCohort` remain in `evaluation/ground_truth.py`; production source and schedule APIs accept no truth object. Evaluation joins truth to a Recording by its validated `participant_id`. There is no analysis/decision engine yet, so end-to-end enforcement in a real decision path remains unverified.
@@ -61,15 +63,15 @@ imprint/
 │   ├── core/                         Recording, event, source, and observable-text contracts
 │   ├── data/synthetic/               Background EEG, optional P300, schedules, observable source
 │   ├── data/erp_core/                Empty adapter package placeholder
-│   ├── processing/                   Empty package placeholder
-│   ├── analysis/                     Empty package placeholder
+│   ├── processing/                   Butterworth filtering implementation; no epoching/baseline/rejection
+│   ├── analysis/                     Bootstrap/recognition prototypes; broken imports and no tests
 │   ├── evaluation/                   Ground truth and simulation-only response-profile orchestration
 │   ├── reporting/                    Empty package placeholder
 │   └── cli/                          Empty package placeholder
 └── tests/                            Configuration, recording, source, signal, schedule, and integrated synthetic contract tests
 ```
 
-`imprint/src/imprint/{analysis,cli,processing,reporting}/__init__.py` and `data/erp_core/__init__.py` are package markers/docstrings only. `evaluation/` has a ground-truth utility, but no study-level evaluation metrics or orchestration. Root `AGENTS.md` defines the cross-tool maintenance protocol for this Imprint memory.
+`cli`, `reporting`, and `data/erp_core` contain only package markers. `processing/filtering.py` implements a filter but cannot currently be imported through the config package. `analysis/` contains partial prototypes; bootstrap/recognition imports point to a nonexistent package path and data preparation has undefined types. `evaluation/` has ground-truth storage and synthetic generation, but no study-level metrics. Root `AGENTS.md` defines the cross-tool maintenance protocol for this Imprint memory.
 
 ## 4. Implemented Modules
 
@@ -80,6 +82,7 @@ imprint/
 - `loader.py` reads TOML, rejects unknown/missing root sections and unknown keys, applies recursive mapping overrides, explicitly builds typed settings, and exposes `default_config_path()` / `load_config()`.
 - `config/__init__.py` exports those settings, loader functions, and `GeneratorConfig(**overrides)`, a compatibility helper backed by central TOML.
 - `default.toml` includes a separate `[synthetic_p300]` section and `[synthetic_p300.channel_gains]` table; `[p300]` remains for downstream measurement settings. P300 values are labeled PROVISIONAL.
+- **Current blocker:** TOML also contains `[attention_evaluation]` and `[additional_deception_checks]`, but `_build_config()` does not allow or parse those sections. `loader.py` runs `config = load_config()` during import, so importing `imprint.config` raises before callers can use any config path or override.
 - Some values describe future algorithms only. A configured bootstrap, correction, countermeasure, or reporting option does not mean its algorithm/output exists.
 
 ### 4.2 Core — `imprint/src/imprint/core/`
@@ -98,6 +101,12 @@ imprint/
 - `events.py` re-exports the shared event model and label. `schedule.py` implements `generate_event_schedule(cfg, participant_id, ...)`: it accepts only an ID, rejects condition-label tokens, and generates seeded label order and onset/sample indices. The 2–3 second interval is onset-to-onset; the picture presentation duration is a final-event margin, not an added inter-trial interval. `required_recording_duration_s` uses the actual maximum event onset and the required final margin.
 - `evaluation/synthetic_generation.py` maps evaluation-only participant conditions to numeric response profiles and provides `generate_synthetic_cohort`; when no event mapping is supplied, it creates each complete schedule first. The condition itself never crosses into `SyntheticDataSource`, the P300 component, Recording, or metadata.
 
+### 4.5 Processing and analysis prototypes
+
+- `processing/filtering.py` implements a zero-phase Butterworth band-pass filter using SciPy SOS routines, with optional channel selection and output `Recording` reconstruction. The default order is provisional (4) because the config leaves filter order unset. Its tests exist but cannot currently collect because importing `imprint.config.settings` triggers the broken default config load.
+- `analysis/results.py` defines result/check dataclasses and imports on its own. `analysis/bootstrap.py` contains an equal-count resampling prototype, and `analysis/recognition.py` contains Probe/Irrelevance, Target attention, and per-Irrelevance comparison prototypes. Both use invalid `imprint.src.imprint...` imports and import-time config globals. They have no tests. `analysis/data_preparation.py` cannot import because `P300MeasurementSet` is undefined; it also references undefined `EventType`.
+- These files do not form an executable analysis workflow. There is no epoching, baseline correction, rejection, P300 extraction, or pipeline that calls filtering, prepares measurements, and returns a participant result.
+
 ### 4.4 Evaluation-only ground truth — `imprint/src/imprint/evaluation/ground_truth.py`
 
 - `ParticipantCondition` represents five distinct conditions: `KNOWING` (legacy serialized value `KNOWS`), `INNOCENT` (legacy serialized value `DOES_NOT_KNOW`), `COUNTERMEASURES`, `INATTENTIVE`, and `DELIBERATE_PROBE_BLINKERS`. `KNOWS` and `DOES_NOT_KNOW` remain enum aliases for source compatibility. Participant IDs containing a full known condition token are rejected.
@@ -107,7 +116,7 @@ imprint/
 
 ### 4.4 Placeholder packages
 
-`data/erp_core`, `processing`, `analysis`, `reporting`, and `cli` contain only package initializers. `evaluation` contains ground-truth storage and lookup, but no study-level metrics. No ERP Core ingestion, filtering, epoching, baseline correction, artifact rejection, P300 measurement, bootstrap decision, blink correction, countermeasure detection, report generation, CLI, or end-to-end orchestration exists in Imprint.
+`data/erp_core`, `reporting`, and `cli` contain only package initializers. `processing/filtering.py` implements a filter but cannot currently be imported through the broken config package. `analysis/` contains bootstrap and recognition prototypes with invalid imports, plus a data-preparation module with undefined types. There is no usable epoching, baseline correction, artifact rejection, P300 measurement, participant pipeline, study-level metrics, blink correction, report generation, CLI, or end-to-end orchestration.
 
 ## 5. Function and API Inventory
 
@@ -176,24 +185,25 @@ Known documented config mismatch: top-level repository `README.md` says Imprint 
 
 ## 9. Completed Tasks
 
-The prior `IMPRINT_38_TASK_PROGRESS_AUDIT.md` dated 2026-11-26 records 8 done, 4 partial, 25 not done, and 1 not verified against its stated audit scope. Revalidate that historical task tally before relying on it as current status.
-
-IMPRINT-10 implementation is partial: truth definitions moved into `evaluation/ground_truth.py`, five conditions and recording-to-truth lookup were added, truth exports were removed from the synthetic package, and known condition labels are rejected from observable IDs, metadata, channel names, and event identifiers. Full decision-path isolation remains unverified because an analysis/decision engine does not exist. IMPRINT-11 reproducibility for implemented stochastic paths is complete. IMPRINT-12 tests generator contracts. The current task adds opt-in provisional Gaussian P300 generation with condition-to-profile mapping confined to evaluation orchestration. Blink artifacts, filtering, epoching, analysis, decisions, and the 48-level signal/noise/repetition experiment grid remain unimplemented. See §§4–6 and §13 for verification.
+The latest 38-task audit is `imprint/IMPRINT_38_TASK_PROGRESS_AUDIT.md` (2026-12-02). Ten tasks had previously been completed (01–07, 09, 11, 12); the current revision regresses Task 03, leaving nine DONE, one REGRESSED, ten PARTIAL, seventeen NOT DONE, and Task 29 NOT VERIFIED. The config regression blocks current imports and tests, but it does not retroactively make Tasks 06, 07, 09, 11, and 12 incomplete. Analysis prototypes are not counted as completed features because they are not importable or tested.
 
 ## 10. Current Development Status
 
 | Component / task | Status | Evidence-based implementation summary |
 |---|---|---|
-| Typed config and TOML loader | Implemented | Immutable dataclasses, strict parsing/keys, overrides, validation, effective-config serialization. |
+| Typed config and TOML loader | Partially implemented; currently broken | Typed dataclasses and parser exist, but default TOML sections are rejected and an import-time config load breaks `imprint.config`. |
 | Recording, event, data source contracts | Implemented | Validated models and adapter boundary exist. |
 | Synthetic background components | Implemented, limited model | Noise, alpha, line interference, drift in volts with deterministic participant-scoped named streams; source metadata persists seed/config provenance. Spatial physiology is not modeled; the event-related P300 is a separate optional component. |
 | Synthetic P300 component | Implemented, provisional and opt-in | Gaussian pulses align to supplied event sample indices; evaluation orchestration maps five conditions to numeric profiles; trial variation and name-based channel gains use a dedicated stream. This is not physiologically validated. |
-| IMPRINT-11 reproducibility | Implemented for existing stochastic paths | Stable per-participant streams cover background components and event schedules; synthetic source stores root seed, strategy/stream state, generator/NumPy versions, effective configuration, and digest. No blink/latency path exists yet. |
-| IMPRINT-12 synthetic generator tests | Complete for implemented contracts | Integrated tests verify dimensions, sample rate, configured channels/Pz by name, attached event counts and indices, five-condition ground-truth separation, participant-order replay, metadata validation, and component stream independence. |
+| IMPRINT-11 reproducibility | Implemented in source; current verification blocked | Stable per-participant streams cover background, schedules, and P300; config import failure prevents current regression suite from collecting. |
+| IMPRINT-12 synthetic generator tests | Tests present; current suite blocked | Contract and 480-event schedule-duration tests exist; current config mismatch causes seven collection errors in the full run. |
 | IMPRINT-10 ground-truth isolation | Partially implemented | Truth types live under evaluation; five conditions; recording join by ID; known label strings are rejected from observable source IDs, events, channel names, and metadata. No decision engine exists to verify full-path isolation. |
 | Synthetic participant assignment | Implemented | Evaluation-only versioned truth record and exact seeded assignment across five conditions. |
 | Synthetic stimulus event schedule | Implemented | Seeded label ordering, timing, sample conversion, block IDs; accepts ID only. |
-| ERP Core and hardware sources | Not started | Package marker only; no adapter. |
+| EEG filtering | Implemented but currently unverified | Butterworth SOS zero-phase filter and tests exist; config import issue blocks test collection. |
+| Epoching, baseline, artifact rejection | Not started | No algorithms found. |
+| P300 measurement and participant recognition | Prototype only | Measurement prep is unimportable; bootstrap/recognition imports are broken; no tests or connected pipeline. |
+| ERP Core and hardware sources | Not started | ERP Core package marker only; no adapter. |
 | Blink/EOG synthesis | Not started | No blink or eye artifact generation. |
 | Source-independent filtering / epoching / baseline / artifact processing | Not started | Processing package has no algorithm. |
 | P300 measurement and participant recognition decision | Not started | Analysis package has no algorithm. |
@@ -202,6 +212,9 @@ IMPRINT-10 implementation is partial: truth definitions moved into `evaluation/g
 
 ## 11. Known Limitations and Outstanding Issues
 
+- Current default config is not loadable: the loader rejects two sections present in `default.toml`; its module-level load also prevents importing package configuration APIs.
+- The full Imprint test suite currently aborts at collection. The latest run produced seven collection errors; the isolated Recording tests still pass (32 passed).
+- Bootstrap and recognition modules import from nonexistent `imprint.src.imprint...` paths; `data_preparation.py` raises `NameError` because its measurement type is undefined. The filter's tests are blocked by the config import error.
 - Imprint cannot yet perform its intended scientific CIT analysis end to end.
 - Synthetic P300 uses an assumed positive Gaussian waveform and provisional amplitudes, width, latency, condition mapping, and spatial gains. It is a controlled test signal, not validated physiology. Blink artifacts, spatial covariance, channel coupling, and a full participant variability model are absent.
 - The 48 seeded signal/noise/repetition conditions and 800-person design shown in the user-provided study graphic are not implemented; this task maps five participant truth categories to response profiles and does not define that separate design grid.
@@ -211,7 +224,7 @@ IMPRINT-10 implementation is partial: truth definitions moved into `evaluation/g
 - Eye-channel labels are generic placeholders; physical channel/device names are undecided.
 - Some configured analysis values are prospective; resampling policy, Fisher-test significance level, and other unresolved choices are explicitly left unspecified in TOML.
 - `Recording` makes its array read-only but cannot prevent mutation through an external writable alias; callers must follow its ownership contract.
-- The current top-level README's Imprint config filename statement is stale (`default.yaml` vs actual `default.toml`).
+- The Imprint README is stale: it says filtering is not implemented, though a filter implementation/test file now exists; it should also describe the current config/import blocker.
 - Synthetic generator validation covers background signals and the provisional P300 model, schedules, source/Recording contracts, and evaluation truth separation. No blink/EOG path or processing/decision pipeline exists.
 
 ## 12. Next Development Tasks
@@ -222,26 +235,28 @@ These are known missing responsibilities, not an invented priority order:
 |---|---|---|
 | Add blink and eye-artifact model | `data/synthetic/components.py`, `SyntheticSettings`, `StimulusEvent` | Requires decisions on timing/amplitudes and eye-channel behavior; maintain volts and deterministic seeds. |
 | Define the 48-level signal/noise/repetition study grid | synthetic config, evaluation orchestration, `ParticipantCohort` | Keep the factor matrix separate from the five truth categories; record simulation profiles and participant assignment reproducibly. |
-| Implement filtering, epoching, baseline, artifact handling | `processing/`, `FilteringSettings`, `EpochSettings`, `ArtifactRejectionSettings`, `Recording` | Must validate sample boundaries, units, event alignment, and rejection accounting. |
-| Implement participant P300 measurement and recognition | `analysis/`, `P300Settings`, `BootstrapSettings` | Needs agreed bootstrap details and inconclusive policy; compare Probe/Irrelevance as configured. |
+| Repair config loading | `config/loader.py`, `config/settings.py`, `configs/default.toml` | Handle both configured evaluation sections and remove import-time config creation; re-enable package/test imports. |
+| Make current filtering usable | `processing/filtering.py`, `tests/test_filtering.py` | Run its tests after config is repaired; decide and document filter order. |
+| Implement epoching, baseline, artifact handling, and P300 measurement | `processing/`, `analysis/`, existing settings and `Recording` | Validate boundaries, units, event alignment, and rejection accounting; define/import the actual measurement contract. |
+| Repair and test participant analysis prototypes | `analysis/bootstrap.py`, `recognition.py`, `results.py` | Fix imports, inject settings, test equal counts, recognition/attention thresholds, and INCONCLUSIVE rules; connect only after upstream measurements exist. |
 | Implement study-level evaluation metrics | `evaluation/`, `ParticipantCohort`, future decision outputs | Reuse `ground_truth_for_recording`; analysis code must not receive condition truth. |
 | Implement ERP Core adapter | `data/erp_core/`, `DataSource`, `Recording` | Requires actual data format/licensing/source details and mappings. |
 | Implement reports and orchestration | `reporting/`, `cli/`, reproducibility/report settings | Must serialize effective config/provenance and connect completed stages. |
 
 ## 13. Testing and Verification
 
-- Test framework: pytest. Imprint tests include `imprint/tests/test_schedule_duration.py` for duration/sample rounding, schedule scaling, standalone compatibility, and a generated 480-event experiment; `imprint/tests/test_synthetic_p300.py` covers waveform behavior and truth isolation.
+- Test framework: pytest. Tests include `tests/test_filtering.py` and `tests/test_schedule_duration.py`, but tests that import `imprint.config` currently fail during collection due to TOML/loader mismatch.
 - Packaging config in `imprint/pyproject.toml`: pytest `testpaths = ["tests"]`, `pythonpath = ["src"]`.
 - Documented commands from `imprint/`: `python -m pip install -e ".[test]"` and `python -m pytest`.
 - Existing tests cover config parsing/validation, Recording contracts, source behavior, synthetic signal properties/reproducibility, participant truth, and event scheduling. IMPRINT-12 adds integrated checks for recording contracts, and the P300 tests verify event-aligned Gaussian behavior, configurable waveform/channel settings, explicit source composition, condition-profile relationships over repeated trials, participant and stream reproducibility, and the production/evaluation truth boundary.
 - Focused P300/config command from `imprint/`: `pipenv run pytest -q tests/test_config.py tests/test_synthetic_p300.py` — **37 passed**.
-- Full suite command from `imprint/`: `pipenv run pytest -q` — **205 passed, 0 failed, 0 skipped** in 0.69 s on 2026-12-01. The repository Pipenv environment provides Python 3.11.16 and pytest 9.1.1.
+- Current full suite command from `imprint/`: `pipenv run pytest -q` — **failed during collection with 7 errors** on 2026-12-02. `pipenv run pytest -q tests/test_recording.py` passes: **32 passed**. The filtering test file fails collection on the same config error. Prior 205-pass result applies to the 2026-12-01 checkout only.
 - Physical hardware, acquisition timing, and external ERP Core integration are untested/not available in this package.
 
 ## 14. Development Environment
 
 - Imprint requires Python `>=3.11`; it uses standard-library `tomllib`.
-- `imprint/pyproject.toml` runtime dependency: `numpy>=1.24`; optional `test` extra: `pytest>=8.0`; build backend: setuptools (`setuptools>=68`).
+- `imprint/pyproject.toml` runtime dependencies: `numpy>=1.24`, `scipy>=1.11`; optional `test` extra: `pytest>=8.0`; build backend: setuptools (`setuptools>=68`).
 - Root `Pipfile` separately pins the legacy repository environment. It is not Imprint's package dependency declaration.
 - Install and run Imprint tests from its directory using commands in §13. The package uses a `src/` layout.
 - `SyntheticDataSource()` and generator compatibility helpers load `configs/default.toml`; pass `load_config(...)` to inject overrides.
@@ -259,4 +274,5 @@ These are known missing responsibilities, not an invented priority order:
 | 2026-12-01 | Completed IMPRINT-12 automated checks for implemented synthetic contracts: integrated source shape/rate/channels/Pz, event attachment/counts/bounds, five-condition evaluation isolation, cohort reproducibility, metadata validation, and component RNG stream independence. No simulator features were added. | `tests/test_synthetic_recording_contract.py`, `tests/test_synthetic_eeg.py`, `PROJECT_PROGRESS.md`, `imprint/IMPRINT_38_TASK_PROGRESS_AUDIT.md` | Focused suite: 131 passed; full `pipenv run pytest -q` from `imprint/`: 180 passed, 0 failed, 0 skipped. |
 | 2026-12-01 | Added opt-in provisional event-locked Gaussian P300 generation with a dedicated RNG stream, event-sample alignment, per-channel gains, trial variability, configurable response profiles, and evaluation-only five-condition profile orchestration. Preserved background-only generation when no profile is supplied; documented all response assumptions as provisional. | `config/settings.py`, `config/loader.py`, `configs/default.toml`, `data/synthetic/p300.py`, `generator.py`, `source.py`, `randomness.py`, `evaluation/synthetic_generation.py`, P300/config/source tests, README, progress docs | Focused P300/config suite: 37 passed; full `pipenv run pytest -q` from `imprint/`: 199 passed, 0 failed, 0 skipped. |
 | 2026-12-01 | Made full experiment EEG duration schedule-derived: evaluation orchestration now creates complete schedules first; source duration uses actual final onset plus picture/P300 support; generator passes a ceiling-rounded explicit sample count through every component. Kept 10-second standalone behavior, added realized duration provenance, enforced event time/index consistency, and bounded P300 support to four width SDs with jitter clipped at three SDs. | `data/synthetic/schedule.py`, `components.py`, `generator.py`, `source.py`, `p300.py`, `evaluation/synthetic_generation.py`, `core/recording.py`, `configs/default.toml`, `tests/test_schedule_duration.py`, recording/source/P300 tests, README, audit | Full `pipenv run pytest -q` from `imprint/`: 205 passed, 0 failed, 0 skipped. Includes a generated 480-event session. |
+| 2026-12-02 | Re-audited all 38 Imprint tasks against current source and revision history. Preserved prior completion of Tasks 01–07, 09, 11, and 12; marked Task 03 REGRESSED because the latest config additions are not accepted by its loader. Recorded new filtering/analysis implementation status and current import/test failures. | `imprint/IMPRINT_38_TASK_PROGRESS_AUDIT.md`, `PROJECT_PROGRESS.md`, `imprint/README.md` | Full suite: 7 collection errors. Targeted Recording tests: 32 passed. Filtering tests fail collection; bootstrap and data-preparation import smoke checks fail as documented in the audit. |
 
