@@ -5,6 +5,8 @@ from typing import Any
 
 from .loader import default_config_path, load_config
 from .settings import (
+    AdditionalDeceptionChecksSettings,
+    AttentionEvaluationSettings,
     ArtifactRejectionSettings,
     BlinkCorrectionSettings,
     BootstrapSettings,
@@ -35,6 +37,8 @@ def GeneratorConfig(**overrides: Any) -> SyntheticSettings:
 
 
 __all__ = [
+    "AdditionalDeceptionChecksSettings",
+    "AttentionEvaluationSettings",
     "ArtifactRejectionSettings",
     "BlinkCorrectionSettings",
     "BootstrapSettings",
