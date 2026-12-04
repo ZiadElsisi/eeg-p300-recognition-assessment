@@ -18,7 +18,7 @@ from ...config.loader import load_config
 from ...config.settings import ImprintConfig, SyntheticSettings
 from ...core.events import StimulusEvent
 from ...core.recording import ChannelInfo
-from .p300 import P300ResponseProfile, generate_p300_component
+from .p300_generation import P300ResponseProfile, generate_p300_component
 from .randomness import RNGPlan
 
 '''

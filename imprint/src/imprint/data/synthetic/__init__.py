@@ -4,7 +4,7 @@ from ...config import GeneratorConfig
 from .generator import generate_base_recording, generate_components, generate_recording
 from .source import SyntheticDataSource
 from .randomness import RNGPlan, RNG_STRATEGY
-from .p300 import P300ResponseProfile, generate_p300_component
+from .p300_generation import P300ResponseProfile, generate_p300_component
 
 __all__ = [
     "GeneratorConfig",

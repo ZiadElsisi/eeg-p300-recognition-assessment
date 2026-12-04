@@ -13,7 +13,7 @@ from ...core.interfaces import DataSource
 from ...core.identifiers import validate_observable_text
 from ...core.recording import ChannelInfo, ChannelRole, Recording
 from .generator import generate_recording
-from .p300 import P300ResponseProfile
+from .p300_generation import P300ResponseProfile
 from .randomness import RNGPlan, validate_seed
 from .schedule import required_recording_duration_s
 

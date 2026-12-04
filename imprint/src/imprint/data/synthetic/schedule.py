@@ -13,7 +13,7 @@ from ...config.settings import ImprintConfig, SyntheticSettings
 from .events import EventLabel, StimulusEvent
 from ...core.identifiers import validate_observable_text
 from .randomness import RNGPlan, validate_seed
-from .p300 import response_support_duration_s
+from .p300_generation import response_support_duration_s
 
 
 def required_recording_duration_s(
@@ -149,6 +149,23 @@ def generate_event_schedule(
     if trials_per_block is None and experiment is not None:
         trials_per_block = experiment.trials_per_block
 
+    repetitions_per_stimulus = (
+        experiment.repetitions_per_picture
+        if experiment is not None
+        else session_defaults.repetitions_per_picture
+    )
+    label_counts = {
+        EventLabel.PROBE: int(n_probe),
+        EventLabel.IRRELEVANCE: int(n_irrelevance),
+        EventLabel.TARGET: int(n_target),
+    }
+    stimulus_id_base: dict[EventLabel, int] = {}
+    next_stimulus_number = 1
+    for event_label, count in label_counts.items():
+        stimulus_id_base[event_label] = next_stimulus_number
+        next_stimulus_number += math.ceil(count / repetitions_per_stimulus)
+    label_occurrences = {event_label: 0 for event_label in EventLabel}
+
     if experiment is not None and inter_event_interval_s is None:
         intervals = rng.uniform(
             experiment.inter_picture_interval_min_seconds,
@@ -198,6 +215,11 @@ def generate_event_schedule(
 
         # Create a unique trial identifier.
         trial_id = f"{participant_id}-trial-{index + 1:04d}"
+        stimulus_number = stimulus_id_base[label] + (
+            label_occurrences[label] // repetitions_per_stimulus
+        )
+        label_occurrences[label] += 1
+        stimulus_id = f"stimulus-{stimulus_number:04d}"
         block_number = (
             1 if trials_per_block is None else index // int(trials_per_block) + 1
         )
@@ -210,6 +232,7 @@ def generate_event_schedule(
             label=label,
             onset_time_s=onset_time_s,
             sample_index=sample_index,
+            stimulus_id=stimulus_id,
         )
 
         events.append(event)
