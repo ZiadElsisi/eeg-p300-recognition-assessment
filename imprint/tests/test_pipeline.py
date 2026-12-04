@@ -379,3 +379,110 @@ def test_participant_result_rejects_mixed_exclusions():
             p300_measurements=measurements,
             recognition=recognition,
         )
+
+def test_prepare_amplitudes_groups_by_category_and_stimulus():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    measurement_specs = [
+        (EventLabel.PROBE, "stimulus-0001", 10e-6),
+        (EventLabel.TARGET, "stimulus-0002", 12e-6),
+        (EventLabel.IRRELEVANCE, "stimulus-0003", 2e-6),
+        (EventLabel.IRRELEVANCE, "stimulus-0003", 3e-6),
+        (EventLabel.IRRELEVANCE, "stimulus-0004", 4e-6),
+    ]
+
+    measurements = tuple(
+        P300Measurement(
+            participant_id="P001",
+            trial_id=f"trial-{index + 1:03d}",
+            stimulus_id=stimulus_id,
+            block_id="block-001",
+            event_type=label,
+            event_sample_index=500 * (index + 1),
+            epoch_index=index,
+            channel="Pz",
+            window_start_s=0.3,
+            window_end_s=0.6,
+            sample_count=75,
+            p300_amplitude_v=amplitude,
+        )
+        for index, (label, stimulus_id, amplitude)
+        in enumerate(measurement_specs)
+    )
+
+    measurement_set = P300MeasurementSet(
+        measurements=measurements,
+        exclusions=(),
+    )
+
+    probe, target, irrelevant, irrelevant_dict = (
+        pipeline.prepare_amplitudes(measurement_set)
+    )
+
+    assert probe == [10e-6]
+    assert target == [12e-6]
+    assert irrelevant == [2e-6, 3e-6, 4e-6]
+
+    assert irrelevant_dict == {
+        "stimulus-0003": [2e-6, 3e-6],
+        "stimulus-0004": [4e-6],
+    }
+def test_prepare_amplitudes_with_empty_measurements():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    measurement_set = P300MeasurementSet(
+        measurements=(),
+        exclusions=(),
+    )
+
+    probe, target, irrelevant, irrelevant_dict = (
+        pipeline.prepare_amplitudes(measurement_set)
+    )
+
+    assert probe == []
+    assert target == []
+    assert irrelevant == []
+    assert irrelevant_dict == {}
+
+def test_prepare_amplitudes_ignores_exclusions():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    measurement = P300Measurement(
+        participant_id="P001",
+        trial_id="trial-001",
+        stimulus_id="stimulus-0001",
+        block_id="block-001",
+        event_type=EventLabel.PROBE,
+        event_sample_index=500,
+        epoch_index=0,
+        channel="Pz",
+        window_start_s=0.3,
+        window_end_s=0.6,
+        sample_count=75,
+        p300_amplitude_v=10e-6,
+    )
+
+    exclusion = P300Exclusion(
+        participant_id="P001",
+        trial_id="trial-002",
+        stimulus_id="stimulus-0002",
+        block_id="block-001",
+        event_type=EventLabel.IRRELEVANCE,
+        event_sample_index=1000,
+        epoch_index=1,
+        reason="Invalid epoch",
+    )
+
+    measurement_set = P300MeasurementSet(
+        measurements=(measurement,),
+        exclusions=(exclusion,),
+    )
+
+    probe, target, irrelevant, irrelevant_dict = (
+        pipeline.prepare_amplitudes(measurement_set)
+    )
+
+    assert probe == [10e-6]
+    assert target == []
+    assert irrelevant == []
+    assert irrelevant_dict == {}

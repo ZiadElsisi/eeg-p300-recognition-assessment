@@ -13,6 +13,7 @@ from ..processing.filtering import EEGFilter
 from ..processing.epoching import EEGEpoching
 from ..processing.baseline import BaselineCorrection
 from .p300 import P300MeasurementSet, measure_p300
+from .data_preparation import data_preparation
 from .bootstrap import bootstrap, evaluate_bootstrap
 from .results import (
     BootstrapResult,
@@ -91,6 +92,19 @@ class ParticipantAnalysisPipeline:
             adapted_epochs,
             self.config,
         )
+
+    def prepare_amplitudes(
+        self,
+        measurements: P300MeasurementSet,
+    ) -> tuple[
+        list[float],
+        list[float],
+        list[float],
+        dict[str, list[float]],
+    ]:
+        """Group P300 amplitudes by category and stimulus identity."""
+
+        return data_preparation(measurements)
 
     def run_primary_bootstrap(
         self,
