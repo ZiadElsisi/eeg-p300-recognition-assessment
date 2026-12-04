@@ -217,8 +217,11 @@ class BootstrapSettings:
             raise ValueError("bootstrap.comparison_groups must be ['Probe', 'Irrelevance']")
         if not isinstance(self.equalize_samples, bool) or not self.equalize_samples:
             raise ValueError("bootstrap.equalize_samples must be true for the primary comparison")
-        if self.resampling_method is not None and not self.resampling_method.strip():
-            raise ValueError("bootstrap.resampling_method must be non-empty when specified")
+        if self.resampling_method is not None:
+            if not isinstance(self.resampling_method, str) or not self.resampling_method.strip():
+                raise ValueError("bootstrap.resampling_method must be a non-empty string when specified")
+            if self.resampling_method != "without_replacement":
+                raise ValueError("bootstrap.resampling_method must be 'without_replacement'")
 
 
 @dataclass(frozen=True)

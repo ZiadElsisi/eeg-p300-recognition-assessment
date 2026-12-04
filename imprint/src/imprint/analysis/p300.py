@@ -35,6 +35,7 @@ class P300Measurement:
 
     participant_id: str
     trial_id: str
+    stimulus_id: str
     block_id: str
     event_type: EventLabel
     event_sample_index: int
@@ -53,6 +54,7 @@ class P300Exclusion:
 
     participant_id: str
     trial_id: str
+    stimulus_id: str
     block_id: str
     event_type: EventLabel
     event_sample_index: int
@@ -165,6 +167,7 @@ def measure_p300(epochs: ProcessedEpochs, config: ImprintConfig) -> P300Measurem
             exclusions.append(P300Exclusion(
                 participant_id=event.participant_id,
                 trial_id=event.trial_id,
+                stimulus_id=event.stimulus_id,
                 block_id=event.block_id,
                 event_type=event.label,
                 event_sample_index=event.sample_index,
@@ -176,6 +179,7 @@ def measure_p300(epochs: ProcessedEpochs, config: ImprintConfig) -> P300Measurem
         measurements.append(P300Measurement(
             participant_id=event.participant_id,
             trial_id=event.trial_id,
+            stimulus_id=event.stimulus_id,
             block_id=event.block_id,
             event_type=event.label,
             event_sample_index=event.sample_index,

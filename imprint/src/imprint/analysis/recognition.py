@@ -1,67 +1,216 @@
-from .bootstrap import bootstrap, evaluate_bootstrap
-from .results import RecognitionResult, CheckResult, RecognitionDecision
-from ..config.loader import load_config
-config = load_config()
-# Bootstrap settings
-iterations = config.bootstrap.iterations
-equalize_samples = config.bootstrap.equalize_samples
-resampling_method = config.bootstrap.resampling_method
-recognition_threshold = config.bootstrap.recognition_threshold
-attention_threshold=config.attention_evaluation.attention_threshold
-deception_checks_threshold=config.additional_deception_checks.deception_checks_threshold
-minimum_probe_epochs=config.bootstrap.minimum_probe_epochs
-# Reproducibility settings
-seed = config.reproducibility.default_seed
+"""Participant-level recognition checks over derived P300 amplitudes."""
 
-def calculate_recognition_decision(probe_amplitudes:list, irrelevant_amplitudes:list, irrelevant_dict:dict[str,list], target_amplitude:list, recording_quality:bool):
-    checks_dict={}
-    probe_count_check=evaluate_probe_count(len(probe_amplitudes))
-    checks_dict["probe_count_check"]=probe_count_check
-    recording_quality_check=evaluate_recording_quality(recording_quality)
-    checks_dict["recording_quality_check"]=recording_quality_check
-    attention_check=evaluate_attention(target_amplitude, irrelevant_amplitudes)
-    checks_dict["attention_check"]=attention_check
-    irrelevant_vs_irrelevant_check=evaluate_irrelevant_vs_irrelevant(irrelevant_dict)
+from __future__ import annotations
+
+from numbers import Integral
+
+import numpy as np
+
+from imprint.analysis.bootstrap import bootstrap, evaluate_bootstrap
+from imprint.analysis.results import RecognitionResult, CheckResult, RecognitionDecision
+from imprint.config.settings import ImprintConfig
+
+
+def _validate_dependencies(
+    config: ImprintConfig,
+    rng: np.random.Generator,
+    seed: int,
+) -> None:
+    """Check the injected dependencies required by the bootstrap API."""
+    if not isinstance(config, ImprintConfig):
+        raise TypeError("config must be a validated ImprintConfig")
+    if not isinstance(rng, np.random.Generator):
+        raise TypeError("rng must be a numpy.random.Generator")
+    if isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0:
+        raise ValueError("seed provenance must be a non-negative integer")
+
+
+def calculate_recognition_decision(
+    probe_amplitudes: list,
+    irrelevant_amplitudes: list,
+    irrelevant_dict: dict[str, list],
+    target_amplitude: list,
+    recording_quality: bool,
+    *,
+    config: ImprintConfig,
+    rng: np.random.Generator,
+    seed: int,
+) -> RecognitionResult:
+    """Apply the existing checks and Probe-vs-Irrelevance decision rule.
+
+    Configuration and the planned random stream are caller supplied. Seed is
+    carried to bootstrap results as provenance and does not initialize RNG.
+    """
+    _validate_dependencies(config, rng, seed)
+    checks_dict = {}
+    probe_count_check = evaluate_probe_count(len(probe_amplitudes), config)
+    checks_dict["probe_count_check"] = probe_count_check
+    recording_quality_check = evaluate_recording_quality(recording_quality)
+    checks_dict["recording_quality_check"] = recording_quality_check
+    attention_check = evaluate_attention(
+        target_amplitude,
+        irrelevant_amplitudes,
+        config=config,
+        rng=rng,
+        seed=seed,
+    )
+    checks_dict["attention_check"] = attention_check
+    irrelevant_vs_irrelevant_check = evaluate_irrelevant_vs_irrelevant(
+        irrelevant_dict,
+        config=config,
+        rng=rng,
+        seed=seed,
+    )
     investigation_required = not irrelevant_vs_irrelevant_check.passed
-    checks_dict["irrelevance_vs_irrelevance_check"]=irrelevant_vs_irrelevant_check
-    if not probe_count_check.passed or not attention_check.passed or not recording_quality_check.passed:
-        return RecognitionResult(result=RecognitionDecision.INCONCLUSIVE, checks_dict=checks_dict, recognition_rate=None, threshold=None, total_rounds=None,investigation_required=investigation_required)
-    bootstrap_result=bootstrap(first_amplitudes=probe_amplitudes, second_amplitudes=irrelevant_amplitudes, first_group_name="probe", second_group_name="irrelevant")
-    recognition_rate=evaluate_bootstrap(bootstrap_result)
-    recognition_decision = RecognitionDecision.RECOGNISE if recognition_rate >= recognition_threshold else RecognitionDecision.NOT_RECOGNISE
+    checks_dict["irrelevance_vs_irrelevance_check"] = irrelevant_vs_irrelevant_check
+    if (
+        not probe_count_check.passed
+        or not attention_check.passed
+        or not recording_quality_check.passed
+    ):
+        return RecognitionResult(
+            result=RecognitionDecision.INCONCLUSIVE,
+            checks_dict=checks_dict,
+            recognition_rate=None,
+            threshold=None,
+            total_rounds=None,
+            investigation_required=investigation_required,
+        )
+    bootstrap_result = bootstrap(
+        first_amplitudes=probe_amplitudes,
+        second_amplitudes=irrelevant_amplitudes,
+        first_group_name="probe",
+        second_group_name="irrelevant",
+        config=config,
+        rng=rng,
+        seed=int(seed),
+    )
+    recognition_rate = evaluate_bootstrap(bootstrap_result)
+    recognition_threshold = config.bootstrap.recognition_threshold
+    recognition_decision = (
+        RecognitionDecision.RECOGNISE
+        if recognition_rate >= recognition_threshold
+        else RecognitionDecision.NOT_RECOGNISE
+    )
 
-    return RecognitionResult(result=recognition_decision, checks_dict=checks_dict, recognition_rate=recognition_rate,threshold=recognition_threshold, total_rounds=len(bootstrap_result.rounds),investigation_required=investigation_required)
+    return RecognitionResult(
+        result=recognition_decision,
+        checks_dict=checks_dict,
+        recognition_rate=recognition_rate,
+        threshold=recognition_threshold,
+        total_rounds=len(bootstrap_result.rounds),
+        investigation_required=investigation_required,
+    )
 
-def evaluate_probe_count(probe_count)->CheckResult:
+
+def evaluate_probe_count(probe_count, config: ImprintConfig) -> CheckResult:
+    minimum_probe_epochs = config.bootstrap.minimum_probe_epochs
     if probe_count < minimum_probe_epochs:
-        return CheckResult(passed=False,measured_value=probe_count,threshold=minimum_probe_epochs,reason="number of probe epochs is less than minimum probe epochs threshold.")
+        return CheckResult(
+            passed=False,
+            measured_value=probe_count,
+            threshold=minimum_probe_epochs,
+            reason="number of probe epochs is less than minimum probe epochs threshold.",
+        )
     else:
-        return CheckResult(passed=True,measured_value=probe_count,threshold=minimum_probe_epochs,reason="number of probe epochs is sufficient.")
+        return CheckResult(
+            passed=True,
+            measured_value=probe_count,
+            threshold=minimum_probe_epochs,
+            reason="number of probe epochs is sufficient.",
+        )
 
-def evaluate_recording_quality(quality_passed:bool)->CheckResult:
-    return CheckResult(passed=quality_passed,measured_value=None,threshold=None,reason=f"recording quality evaluation state:{quality_passed}")
-def evaluate_attention(target_amplitudes,irrelevance_amplitude)->CheckResult:
-    bootstrap_result=bootstrap(target_amplitudes,irrelevance_amplitude,first_group_name="target",second_group_name="irrelevance")
+
+def evaluate_recording_quality(quality_passed: bool) -> CheckResult:
+    return CheckResult(
+        passed=quality_passed,
+        measured_value=None,
+        threshold=None,
+        reason=f"recording quality evaluation state:{quality_passed}",
+    )
+
+
+def evaluate_attention(
+    target_amplitudes,
+    irrelevance_amplitude,
+    *,
+    config: ImprintConfig,
+    rng: np.random.Generator,
+    seed: int,
+) -> CheckResult:
+    _validate_dependencies(config, rng, seed)
+    bootstrap_result = bootstrap(
+        target_amplitudes,
+        irrelevance_amplitude,
+        first_group_name="target",
+        second_group_name="irrelevance",
+        config=config,
+        rng=rng,
+        seed=int(seed),
+    )
     attention_rate = evaluate_bootstrap(bootstrap_result)
+    attention_threshold = config.attention_evaluation.attention_threshold
     attention_decision = True if attention_rate >= attention_threshold else False
-    return CheckResult(passed=attention_decision,measured_value=attention_rate,threshold=attention_threshold,reason=f"attention probability :{attention_rate}")
-def evaluate_irrelevant_vs_irrelevant(irrelevance_dict:dict[str,list])->CheckResult:
+    return CheckResult(
+        passed=attention_decision,
+        measured_value=attention_rate,
+        threshold=attention_threshold,
+        reason=f"attention probability :{attention_rate}",
+    )
+
+
+def evaluate_irrelevant_vs_irrelevant(
+    irrelevance_dict: dict[str, list],
+    *,
+    config: ImprintConfig,
+    rng: np.random.Generator,
+    seed: int,
+) -> CheckResult:
+    _validate_dependencies(config, rng, seed)
     if len(irrelevance_dict) < 2:
         raise ValueError("At least two irrelevant photos are required.")
-    for key_1,value_1 in irrelevance_dict.items():
-        first_amplitude=value_1
-        second_amplitude=[]
-        for key_2,value_2 in irrelevance_dict.items():
-            if key_2==key_1:continue
-            second_amplitude+=value_2
-        bootstrap_result = bootstrap(first_amplitude, second_amplitude,first_group_name=key_1,second_group_name=f"other_irrelevant_photos_not_{key_1}")
+    deception_checks_threshold = (
+        config.additional_deception_checks.deception_checks_threshold
+    )
+    for key_1, value_1 in irrelevance_dict.items():
+        first_amplitude = value_1
+        second_amplitude = []
+        for key_2, value_2 in irrelevance_dict.items():
+            if key_2 == key_1:
+                continue
+            second_amplitude += value_2
+        bootstrap_result = bootstrap(
+            first_amplitude,
+            second_amplitude,
+            first_group_name=key_1,
+            second_group_name=f"other_irrelevant_photos_not_{key_1}",
+            config=config,
+            rng=rng,
+            seed=int(seed),
+        )
         rate = evaluate_bootstrap(bootstrap_result)
-        deceive=True if rate>=deception_checks_threshold else False
-        if deceive: return CheckResult(passed=False,measured_value=rate,threshold=deception_checks_threshold,reason=f"the {key_1}'s response is higher than all other irrelevant photos' responses.")
-    return CheckResult(passed=True,measured_value=None,threshold=deception_checks_threshold,reason="all irrelevant photos responses are similar")
+        deceive = True if rate >= deception_checks_threshold else False
+        if deceive:
+            return CheckResult(
+                passed=False,
+                measured_value=rate,
+                threshold=deception_checks_threshold,
+                reason=(
+                    f"the {key_1}'s response is higher than all other irrelevant "
+                    "photos' responses."
+                ),
+            )
+    return CheckResult(
+        passed=True,
+        measured_value=None,
+        threshold=deception_checks_threshold,
+        reason="all irrelevant photos responses are similar",
+    )
+
+
 def detect_reaction_time_anomalies():
     pass
+
+
 def evaluate_initial_reaction_time_difference():
     pass
-
-

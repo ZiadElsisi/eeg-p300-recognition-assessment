@@ -334,5 +334,5 @@ def test_production_p300_generator_does_not_accept_evaluation_truth():
     params = inspect.signature(generate_p300_component).parameters
     assert "condition" not in params
     assert "cohort" not in params
-    import imprint.data.synthetic.p300 as p300_module
+    import imprint.data.synthetic.p300_generation as p300_module
     assert "evaluation" not in inspect.getsource(p300_module)

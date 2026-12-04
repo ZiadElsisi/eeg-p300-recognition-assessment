@@ -25,6 +25,7 @@ class StimulusEvent:
     label: EventLabel
     onset_time_s: float
     sample_index: int
+    stimulus_id: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("participant_id", "trial_id", "block_id"):
@@ -32,6 +33,13 @@ class StimulusEvent:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} cannot be empty")
             validate_observable_text(value, field=name)
+        # Older callers without item-level identity retain a usable ID; the
+        # session scheduler supplies a repeated ID for each picture explicitly.
+        stimulus_id = self.trial_id if self.stimulus_id is None else self.stimulus_id
+        if not isinstance(stimulus_id, str) or not stimulus_id.strip():
+            raise ValueError("stimulus_id cannot be empty")
+        validate_observable_text(stimulus_id, field="stimulus_id")
+        object.__setattr__(self, "stimulus_id", stimulus_id)
         if not isinstance(self.label, EventLabel):
             raise ValueError("label must be an EventLabel value")
         if (

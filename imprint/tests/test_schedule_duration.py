@@ -8,7 +8,7 @@ import pytest
 from imprint.config import load_config
 from imprint.core import EventLabel, StimulusEvent
 from imprint.data.synthetic import SyntheticDataSource, generate_recording
-from imprint.data.synthetic.p300 import response_support_duration_s
+from imprint.data.synthetic.p300_generation import response_support_duration_s
 from imprint.data.synthetic.schedule import generate_event_schedule, required_recording_duration_s
 from imprint.evaluation import assign_participant_conditions, generate_synthetic_cohort
 from imprint.evaluation.ground_truth import ParticipantCondition
