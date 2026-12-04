@@ -108,11 +108,17 @@ class ParticipantAnalysisPipeline:
         if not irrelevant_amplitudes:
             return None
 
+        seed = self.config.reproducibility.default_seed
+        rng = np.random.default_rng(seed)
+
         return bootstrap(
             first_amplitudes=probe_amplitudes,
             second_amplitudes=irrelevant_amplitudes,
             first_group_name="probe",
             second_group_name="irrelevant",
+            config=self.config,
+            rng=rng,
+            seed=seed,
         )
 
     def run_attention_check(
@@ -130,9 +136,15 @@ class ParticipantAnalysisPipeline:
                 reason="Insufficient data for attention evaluation.",
             )
 
+        seed = self.config.reproducibility.default_seed
+        rng = np.random.default_rng(seed)
+
         return evaluate_attention(
             target_amplitudes,
             irrelevant_amplitudes,
+            config=self.config,
+            rng=rng,
+            seed=seed,
         )
 
     def run_recognition(
@@ -145,12 +157,18 @@ class ParticipantAnalysisPipeline:
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
+        seed = self.config.reproducibility.default_seed
+        rng = np.random.default_rng(seed)
+
         return calculate_recognition_decision(
             probe_amplitudes=probe_amplitudes,
             irrelevant_amplitudes=irrelevant_amplitudes,
             irrelevant_dict=irrelevant_dict,
             target_amplitude=target_amplitudes,
             recording_quality=recording_quality,
+            config=self.config,
+            rng=rng,
+            seed=seed,
         )
 
 

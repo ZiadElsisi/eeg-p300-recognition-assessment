@@ -313,6 +313,7 @@ def test_participant_result_rejects_mixed_participants():
     measurement = P300Measurement(
         participant_id="P002",
         trial_id="trial-001",
+        stimulus_id="stimulus-0001",
         block_id="block-001",
         event_type=EventLabel.PROBE,
         event_sample_index=500,
@@ -356,6 +357,7 @@ def test_participant_result_rejects_mixed_exclusions():
     exclusion = P300Exclusion(
         participant_id="P002",
         trial_id="trial-001",
+        stimulus_id="stimulus-0001",
         block_id="block-001",
         event_type=EventLabel.PROBE,
         event_sample_index=500,
