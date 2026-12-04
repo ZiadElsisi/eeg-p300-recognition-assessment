@@ -9,6 +9,9 @@ __pycache__/
 .venv/
 venv/
 
+# Personal review notes; keep local and out of GitHub
+/imprint/reviews/
+
 *.fif
 
 # Jupyter

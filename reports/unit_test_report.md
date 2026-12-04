@@ -1,17 +1,15 @@
 # Unit Test Report
 
 - **Project:** EEG P300 Recognition Assessment
-- **Run date:** 2026-11-26 19:47:15 EET
-- **Command:** `/Users/ziadelsisi/.local/share/virtualenvs/eeg-p300-recognition-assessment-gan_qdjr/bin/pytest -q`
+- **Run date:** 2026-12-04 08:52:36 EET
+- **Command:** `/Users/ziadelsisi/.local/share/virtualenvs/eeg-p300-recognition-assessment-gan_qdjr/bin/pytest -q tests/test_bootstrap.py tests/test_recognition.py tests/test_config.py`
 - **Overall status:** FAILED
-- **Results:** 82 passed; 1 failed; 0 errors; 0 skipped; 0 xfailed; 0 xpassed
-- **Duration:** 12.21 seconds
+- **Results:** 0 passed; 0 failed; 0 errors; 0 skipped; 0 xfailed; 0 xpassed
+- **Duration:** 0.00 seconds
 
 ## Test files collected
 
-- `imprint/tests/test_synthetic_eeg.py` — 72 test(s)
-- `tests/test_all.py` — 8 test(s)
-- `tests/test_synthetic_timing.py` — 3 test(s)
+No tests were collected.
 
 ## Scope
 
