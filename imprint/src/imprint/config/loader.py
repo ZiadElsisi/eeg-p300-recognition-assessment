@@ -192,11 +192,17 @@ def _build_config(data: object) -> ImprintConfig:
     countermeasure_data = _table(root["countermeasure"], "countermeasure")
     _keys(countermeasure_data, "countermeasure", {
         "irrelevance_comparison_threshold", "reaction_time_difference_threshold_ms",
+        "reaction_time_difference_minimum_valid_trials",
         "compare_against_remaining_irrelevance", "deception_flag_on_detection",
     })
     countermeasure = CountermeasureSettings(
         irrelevance_comparison_threshold=_required(countermeasure_data, "countermeasure", "irrelevance_comparison_threshold"),
         reaction_time_difference_threshold_ms=_required(countermeasure_data, "countermeasure", "reaction_time_difference_threshold_ms"),
+        reaction_time_difference_minimum_valid_trials=_required(
+            countermeasure_data,
+            "countermeasure",
+            "reaction_time_difference_minimum_valid_trials",
+        ),
         compare_against_remaining_irrelevance=_required(countermeasure_data, "countermeasure", "compare_against_remaining_irrelevance"),
         deception_flag_on_detection=_required(countermeasure_data, "countermeasure", "deception_flag_on_detection"),
     )
@@ -208,9 +214,27 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     deception_data = _table(root["additional_deception_checks"], "additional_deception_checks")
-    _keys(deception_data, "additional_deception_checks", {"deception_checks_threshold"})
+    _keys(deception_data, "additional_deception_checks", {
+        "deception_checks_threshold", "reaction_time_anomaly_modified_z_cutoff",
+        "reaction_time_anomaly_minimum_valid_trials", "reaction_time_anomaly_response_policy",
+    })
     additional_deception_checks = AdditionalDeceptionChecksSettings(
         deception_checks_threshold=_required(deception_data, "additional_deception_checks", "deception_checks_threshold"),
+        reaction_time_anomaly_modified_z_cutoff=_required(
+            deception_data,
+            "additional_deception_checks",
+            "reaction_time_anomaly_modified_z_cutoff",
+        ),
+        reaction_time_anomaly_minimum_valid_trials=_required(
+            deception_data,
+            "additional_deception_checks",
+            "reaction_time_anomaly_minimum_valid_trials",
+        ),
+        reaction_time_anomaly_response_policy=_required(
+            deception_data,
+            "additional_deception_checks",
+            "reaction_time_anomaly_response_policy",
+        ),
     )
 
     session_data = _table(root["session"], "session")
