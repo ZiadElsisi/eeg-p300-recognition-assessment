@@ -18,6 +18,13 @@ from imprint.analysis.results import (
     RecognitionDecision,
     RecognitionResult,
 )
+from imprint.analysis.reaction_time import (
+    InitialReactionTimeDifferenceResult,
+    ReactionTimeAnomalyResult,
+    ReactionTimeExtraction,
+    evaluate_initial_reaction_time_difference as evaluate_initial_rt_difference,
+    evaluate_reaction_time_anomalies,
+)
 from imprint.config.settings import ImprintConfig
 
 
@@ -46,6 +53,8 @@ def calculate_recognition_decision(
     rng: np.random.Generator,
     seed: int,
     blink_ratio_result: BlinkRatioResult,
+    reaction_time_extraction: ReactionTimeExtraction | None = None,
+    participant_id: str | None = None,
 ) -> RecognitionResult:
     """Apply the existing checks and Probe-vs-Irrelevance decision rule.
 
@@ -54,9 +63,78 @@ def calculate_recognition_decision(
     The required Task 23 result is checked by Task 24 before the P300
     statistic: a triggered check returns INCONCLUSIVE, while unresolved or
     insufficient Task 24 inputs return no recognition decision.
+
+    When RT events are supplied, ``participant_id`` must identify the same
+    participant as the P300 arrays. The arrays themselves carry no participant
+    identity, so this explicit caller assertion is required before RT checks run.
     """
     _validate_dependencies(config, rng, seed)
+    if reaction_time_extraction is not None and not isinstance(
+        reaction_time_extraction, ReactionTimeExtraction
+    ):
+        raise TypeError("reaction_time_extraction must be a ReactionTimeExtraction or None")
+    if participant_id is not None and (
+        not isinstance(participant_id, str) or not participant_id.strip()
+    ):
+        raise ValueError("participant_id must be a non-empty string or None")
     checks_dict = {}
+    reaction_time_anomaly_result = None
+    initial_rt_difference_result = evaluate_initial_rt_difference(
+        reaction_time_extraction,
+        config=config,
+        participant_id=participant_id,
+        require_participant_identity=reaction_time_extraction is not None,
+    )
+    checks_dict["initial_reaction_time_difference_check"] = initial_rt_difference_result.check
+    if reaction_time_extraction is not None:
+        event_participant_ids = {event.participant_id for event in reaction_time_extraction.events}
+        if not reaction_time_extraction.events:
+            reaction_time_anomaly_result = detect_reaction_time_anomalies(
+                reaction_time_extraction, config=config
+            )
+            checks_dict["reaction_time_anomaly_check"] = reaction_time_anomaly_result.check
+        else:
+            if participant_id is None:
+                alignment_reason = (
+                    "RT checks were not evaluated because participant_id must be supplied to align "
+                    "the extraction with the P300 arrays."
+                )
+            elif event_participant_ids != {participant_id}:
+                alignment_reason = (
+                    "RT checks were not evaluated because the extraction participant identity "
+                    f"{sorted(event_participant_ids)!r} does not match P300 participant {participant_id!r}."
+                )
+            else:
+                alignment_reason = None
+
+            if alignment_reason is None:
+                reaction_time_anomaly_result = detect_reaction_time_anomalies(
+                    reaction_time_extraction, config=config
+                )
+                checks_dict["reaction_time_anomaly_check"] = reaction_time_anomaly_result.check
+            else:
+                checks_dict["reaction_time_anomaly_check"] = CheckResult(
+                    passed=False,
+                    measured_value=None,
+                    threshold=config.additional_deception_checks.reaction_time_anomaly_modified_z_cutoff,
+                    reason=alignment_reason,
+                    status=CheckStatus.CONFIGURATION_UNRESOLVED,
+                )
+    else:
+        checks_dict["reaction_time_anomaly_check"] = CheckResult(
+            passed=False,
+            measured_value=None,
+            threshold=config.additional_deception_checks.reaction_time_anomaly_modified_z_cutoff,
+            reason="Reaction-time anomaly check needs event-linked RT data.",
+            status=CheckStatus.INSUFFICIENT_DATA,
+        )
+    rt_investigation_required = (
+        (
+            reaction_time_anomaly_result is not None
+            and reaction_time_anomaly_result.check.status is CheckStatus.DETECTED
+        )
+        or initial_rt_difference_result.check.status is CheckStatus.DETECTED
+    ) and config.countermeasure.deception_flag_on_detection
     countermeasure_result = evaluate_blink_countermeasure(blink_ratio_result, config=config)
     if countermeasure_result.status is BlinkCountermeasureStatus.INCONCLUSIVE:
         return RecognitionResult(
@@ -65,8 +143,10 @@ def calculate_recognition_decision(
             recognition_rate=None,
             threshold=None,
             total_rounds=None,
-            investigation_required=False,
+            investigation_required=rt_investigation_required,
             blink_countermeasure_result=countermeasure_result,
+            reaction_time_anomaly_result=reaction_time_anomaly_result,
+            initial_reaction_time_difference_result=initial_rt_difference_result,
         )
     if countermeasure_result.status is not BlinkCountermeasureStatus.NOT_TRIGGERED:
         return RecognitionResult(
@@ -75,8 +155,10 @@ def calculate_recognition_decision(
             recognition_rate=None,
             threshold=None,
             total_rounds=None,
-            investigation_required=False,
+            investigation_required=rt_investigation_required,
             blink_countermeasure_result=countermeasure_result,
+            reaction_time_anomaly_result=reaction_time_anomaly_result,
+            initial_reaction_time_difference_result=initial_rt_difference_result,
         )
     probe_count_check = evaluate_probe_count(len(probe_amplitudes), config)
     checks_dict["probe_count_check"] = probe_count_check
@@ -98,6 +180,7 @@ def calculate_recognition_decision(
     )
     investigation_required = (
         irrelevant_vs_irrelevant_check.status is CheckStatus.DETECTED
+        or rt_investigation_required
     )
     checks_dict["irrelevance_vs_irrelevance_check"] = irrelevant_vs_irrelevant_check
     if (
@@ -113,6 +196,8 @@ def calculate_recognition_decision(
             total_rounds=None,
             investigation_required=investigation_required,
             blink_countermeasure_result=countermeasure_result,
+            reaction_time_anomaly_result=reaction_time_anomaly_result,
+            initial_reaction_time_difference_result=initial_rt_difference_result,
         )
     bootstrap_result = bootstrap(
         first_amplitudes=probe_amplitudes,
@@ -139,6 +224,8 @@ def calculate_recognition_decision(
         total_rounds=len(bootstrap_result.rounds),
         investigation_required=investigation_required,
         blink_countermeasure_result=countermeasure_result,
+        reaction_time_anomaly_result=reaction_time_anomaly_result,
+        initial_reaction_time_difference_result=initial_rt_difference_result,
     )
 
 
@@ -284,9 +371,25 @@ def evaluate_irrelevant_vs_irrelevant(
     )
 
 
-def detect_reaction_time_anomalies():
-    pass
+def detect_reaction_time_anomalies(
+    extraction: ReactionTimeExtraction,
+    *,
+    config: ImprintConfig,
+) -> ReactionTimeAnomalyResult:
+    """Run the independent Task 25 RT anomaly screen for one participant."""
+    return evaluate_reaction_time_anomalies(extraction, config=config)
 
 
-def evaluate_initial_reaction_time_difference():
-    pass
+def evaluate_initial_reaction_time_difference(
+    extraction: ReactionTimeExtraction | None = None,
+    *,
+    config: ImprintConfig,
+    participant_id: str | None = None,
+) -> InitialReactionTimeDifferenceResult:
+    """Evaluate the provisional participant-level Probe/Irrelevance RT check."""
+    return evaluate_initial_rt_difference(
+        extraction,
+        config=config,
+        participant_id=participant_id,
+        require_participant_identity=extraction is not None,
+    )

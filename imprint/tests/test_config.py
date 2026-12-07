@@ -38,6 +38,11 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.blink_correction.eog_blink_window_step_ms == pytest.approx(25.0)
     assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
     assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
+    assert config.additional_deception_checks.reaction_time_anomaly_modified_z_cutoff == pytest.approx(3.5)
+    assert config.additional_deception_checks.reaction_time_anomaly_minimum_valid_trials == 3
+    assert config.additional_deception_checks.reaction_time_anomaly_response_policy == "include_all"
+    assert config.countermeasure.reaction_time_difference_threshold_ms == pytest.approx(50.0)
+    assert config.countermeasure.reaction_time_difference_minimum_valid_trials == 3
 
 
 def test_session_totals_are_derived_and_consistent():
@@ -81,6 +86,10 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"bootstrap": {"recognition_threshold": 1.1}}, "between 0 and 1"),
         ({"attention_evaluation": {"attention_threshold": 1.1}}, "attention_threshold must be between 0 and 1"),
         ({"additional_deception_checks": {"deception_checks_threshold": -0.1}}, "deception_checks_threshold must be between 0 and 1"),
+        ({"additional_deception_checks": {"reaction_time_anomaly_modified_z_cutoff": 0.0}}, "reaction_time_anomaly_modified_z_cutoff must be positive"),
+        ({"additional_deception_checks": {"reaction_time_anomaly_minimum_valid_trials": 0}}, "reaction_time_anomaly_minimum_valid_trials must be a positive integer"),
+        ({"countermeasure": {"reaction_time_difference_minimum_valid_trials": 0}}, "reaction_time_difference_minimum_valid_trials must be a positive integer"),
+        ({"additional_deception_checks": {"reaction_time_anomaly_response_policy": "incorrect_only"}}, "reaction_time_anomaly_response_policy must be 'include_all' or 'correct_only'"),
         ({"blink_correction": {"eog_blink_channel_names": ["VEOG", "VEOG"]}}, "duplicate names"),
         ({"blink_correction": {"eog_blink_channel_names": ["a", "b", "c"]}}, "one channel or an ordered pair"),
         ({"blink_correction": {"eog_blink_peak_to_peak_threshold_uv": 0}}, "threshold_uv must be positive"),
