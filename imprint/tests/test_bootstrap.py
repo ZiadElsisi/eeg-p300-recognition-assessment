@@ -1,0 +1,140 @@
+"""Behavior and input-contract tests for the equal-count bootstrap."""
+
+import numpy as np
+import pytest
+
+from imprint.analysis.bootstrap import bootstrap, evaluate_bootstrap
+from imprint.config import load_config
+
+
+def test_equalized_groups_use_the_smaller_count_and_return_round_results():
+    config = load_config(overrides={"bootstrap": {"iterations": 7}})
+
+    result = bootstrap(
+        [1.0, 2.0],
+        [0.0, 1.0, 2.0, 3.0],
+        "probe",
+        "irrelevance",
+        config=config,
+        rng=np.random.default_rng(10),
+        seed=10,
+    )
+
+    assert result.iterations == 7
+    assert result.seed == 10
+    assert result.resampling_method == "without_replacement"
+    assert result.sample_count_per_group == 2
+    assert tuple(round_.round_number for round_ in result.rounds) == tuple(range(1, 8))
+    assert all(round_.first_mean == pytest.approx(1.5) for round_ in result.rounds)
+    assert all(round_.difference == pytest.approx(round_.first_mean - round_.second_mean) for round_ in result.rounds)
+    assert evaluate_bootstrap(result) == pytest.approx(
+        sum(round_.first_exceeds_second for round_ in result.rounds) / 7
+    )
+
+
+def test_equalize_samples_must_remain_enabled_for_equal_count_bootstrap():
+    with pytest.raises(ValueError, match="must be true"):
+        load_config(overrides={
+            "bootstrap": {"equalize_samples": False},
+        })
+
+
+def test_without_replacement_matches_the_injected_random_stream():
+    config = load_config(overrides={"bootstrap": {"iterations": 5}})
+    seed = 12
+    reference_rng = np.random.default_rng(seed)
+    expected_second_means = []
+    for _ in range(config.bootstrap.iterations):
+        reference_rng.choice([10.0, 20.0], size=2, replace=False)
+        expected_second_means.append(
+            float(np.mean(reference_rng.choice([1.0, 2.0, 3.0, 4.0], size=2, replace=False)))
+        )
+
+    result = bootstrap(
+        [10.0, 20.0],
+        [1.0, 2.0, 3.0, 4.0],
+        "probe",
+        "irrelevance",
+        config=config,
+        rng=np.random.default_rng(seed),
+        seed=seed,
+    )
+
+    assert tuple(round_.second_mean for round_ in result.rounds) == tuple(expected_second_means)
+    assert all(round_.first_mean == pytest.approx(15.0) for round_ in result.rounds)
+
+
+def test_same_injected_seed_reproduces_rounds():
+    config = load_config(overrides={"bootstrap": {"iterations": 6}})
+    kwargs = {
+        "first_amplitudes": [1.0, 4.0, 7.0],
+        "second_amplitudes": [0.0, 2.0, 3.0, 5.0],
+        "first_group_name": "probe",
+        "second_group_name": "irrelevance",
+        "config": config,
+        "seed": 13,
+    }
+
+    first = bootstrap(**kwargs, rng=np.random.default_rng(13))
+    second = bootstrap(**kwargs, rng=np.random.default_rng(13))
+
+    assert first == second
+
+
+@pytest.mark.parametrize(
+    "values, error, message",
+    [
+        ([], ValueError, "cannot be empty"),
+        ([[1.0, 2.0]], ValueError, "one-dimensional"),
+        ([1.0, np.nan], ValueError, "NaN or infinity"),
+        ([1.0, np.inf], ValueError, "NaN or infinity"),
+        ([1.0 + 2.0j], TypeError, "real numeric values"),
+        (["one", "two"], TypeError, "real numeric values"),
+    ],
+)
+def test_invalid_amplitude_groups_are_rejected(values, error, message):
+    config = load_config(overrides={"bootstrap": {"iterations": 2}})
+
+    with pytest.raises(error, match=message):
+        bootstrap(
+            values,
+            [1.0, 2.0],
+            "first",
+            "second",
+            config=config,
+            rng=np.random.default_rng(14),
+            seed=14,
+        )
+
+
+def test_unsupported_resampling_method_is_rejected_by_config():
+    with pytest.raises(ValueError, match="must be 'without_replacement'"):
+        load_config(overrides={
+            "bootstrap": {"resampling_method": "with_replacement"},
+        })
+
+
+@pytest.mark.parametrize(
+    "kwargs, error, message",
+    [
+        ({"config": object()}, TypeError, "ImprintConfig"),
+        ({"rng": object()}, TypeError, "numpy.random.Generator"),
+        ({"seed": -1}, ValueError, "non-negative integer"),
+        ({"seed": True}, ValueError, "non-negative integer"),
+    ],
+)
+def test_invalid_injected_dependencies_and_seed_are_rejected(kwargs, error, message):
+    config = load_config(overrides={"bootstrap": {"iterations": 2}})
+    arguments = {
+        "first_amplitudes": [1.0, 2.0],
+        "second_amplitudes": [0.0, 3.0],
+        "first_group_name": "first",
+        "second_group_name": "second",
+        "config": config,
+        "rng": np.random.default_rng(15),
+        "seed": 15,
+    }
+    arguments.update(kwargs)
+
+    with pytest.raises(error, match=message):
+        bootstrap(**arguments)

@@ -16,6 +16,7 @@ STREAM_IDS = {
     "drift": 3,
     "events": 4,
     "p300": 5,
+    "recognition": 6,
 }
 
 

@@ -19,6 +19,10 @@ class EpochBatch:
     data: np.ndarray
     sampling_rate_hz: float
     events: tuple
+    channels: tuple = ()
+    times: np.ndarray | None = None
+    signal_unit: str = "V"
+    recording_id: str | None = None
 
     def __post_init__(self) -> None:
         """Validate and protect the epoch data."""
@@ -55,8 +59,17 @@ class EpochBatch:
         data = np.array(data, copy=True)
         data.setflags(write=False)
 
+        times = self.times
+        if times is not None:
+            times = np.asarray(times, dtype=np.float64)
+            if times.ndim != 1 or times.size != data.shape[2] or not np.isfinite(times).all():
+                raise ValueError("Epoch times must be finite and match the sample dimension.")
+            times = np.array(times, copy=True)
+            times.setflags(write=False)
+
         object.__setattr__(self, "data", data)
         object.__setattr__(self, "events", events)
+        object.__setattr__(self, "times", times)
 
     @property
     def n_epochs(self) -> int:
@@ -180,4 +193,8 @@ class EEGEpoching:
             data=epoch_data,
             sampling_rate_hz=sampling_rate,
             events=recording.events,
+            channels=recording.channels,
+            times=(start_offset + np.arange(epoch_length, dtype=np.float64)) / sampling_rate,
+            signal_unit=recording.signal_unit,
+            recording_id=recording.metadata.get("recording_id"),
         )
