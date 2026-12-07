@@ -277,6 +277,7 @@ class BlinkCorrectionSettings:
 class CountermeasureSettings:
     irrelevance_comparison_threshold: float
     reaction_time_difference_threshold_ms: float
+    reaction_time_difference_minimum_valid_trials: int
     compare_against_remaining_irrelevance: bool
     deception_flag_on_detection: bool
 
@@ -286,6 +287,10 @@ class CountermeasureSettings:
             raise ValueError("countermeasure.irrelevance_comparison_threshold must be between 0 and 1")
         if _finite_real("countermeasure.reaction_time_difference_threshold_ms", self.reaction_time_difference_threshold_ms) <= 0:
             raise ValueError("countermeasure.reaction_time_difference_threshold_ms must be positive")
+        _positive_int(
+            "countermeasure.reaction_time_difference_minimum_valid_trials",
+            self.reaction_time_difference_minimum_valid_trials,
+        )
         for name in ("compare_against_remaining_irrelevance", "deception_flag_on_detection"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"countermeasure.{name} must be a boolean")
@@ -305,14 +310,36 @@ class AttentionEvaluationSettings:
 
 @dataclass(frozen=True)
 class AdditionalDeceptionChecksSettings:
-    """Threshold for later irrelevance analysis checks."""
+    """Settings for independently reported secondary deception checks."""
 
     deception_checks_threshold: float
+    reaction_time_anomaly_modified_z_cutoff: float
+    reaction_time_anomaly_minimum_valid_trials: int
+    reaction_time_anomaly_response_policy: str
 
     def __post_init__(self) -> None:
         threshold = _finite_real("additional_deception_checks.deception_checks_threshold", self.deception_checks_threshold)
         if not 0 <= threshold <= 1:
             raise ValueError("additional_deception_checks.deception_checks_threshold must be between 0 and 1")
+        cutoff = _finite_real(
+            "additional_deception_checks.reaction_time_anomaly_modified_z_cutoff",
+            self.reaction_time_anomaly_modified_z_cutoff,
+        )
+        if cutoff <= 0:
+            raise ValueError(
+                "additional_deception_checks.reaction_time_anomaly_modified_z_cutoff must be positive"
+            )
+        _positive_int(
+            "additional_deception_checks.reaction_time_anomaly_minimum_valid_trials",
+            self.reaction_time_anomaly_minimum_valid_trials,
+        )
+        if not isinstance(self.reaction_time_anomaly_response_policy, str) or self.reaction_time_anomaly_response_policy not in (
+            "include_all", "correct_only"
+        ):
+            raise ValueError(
+                "additional_deception_checks.reaction_time_anomaly_response_policy "
+                "must be 'include_all' or 'correct_only'"
+            )
 
 
 @dataclass(frozen=True)

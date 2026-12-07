@@ -22,10 +22,17 @@ class RecognitionDecision(Enum):
 
 @dataclass(frozen=True)
 class CheckResult:
+    """Outcome of one analysis check.
+
+    ``status`` is optional for compatibility with existing result construction;
+    checks that need to distinguish a detection from unavailable data can set it.
+    """
+
     passed: bool
     measured_value: float | int | None
     threshold: float | int | None
     reason: str
+    status: CheckStatus | None = None
 
 
 @dataclass(frozen=True)

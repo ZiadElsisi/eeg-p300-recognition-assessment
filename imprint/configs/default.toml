@@ -56,6 +56,15 @@ resampling_method = "without_replacement" # DECIDED: balance groups without repl
 attention_threshold = 0.8
 [additional_deception_checks]
 deception_checks_threshold=0.99
+# EXPERIMENTAL development parameter for within-participant log-RT modified
+# z-score screening. 3.5 is the conventional Iglewicz-Hoaglin labeling cutoff;
+# it is not an IMPRINT-validated behavioral threshold.
+reaction_time_anomaly_modified_z_cutoff = 3.5
+# EXPERIMENTAL computational minimum, not an approved study-level sample rule.
+reaction_time_anomaly_minimum_valid_trials = 3
+# PROVISIONAL development policy; protocol must decide whether errors count.
+# `include_all` retains correct, incorrect, and unknown-correctness responses.
+reaction_time_anomaly_response_policy = "include_all"
 [blink_correction]
 method = "regression"
 use_eye_channels = true
@@ -79,6 +88,9 @@ eog_blink_window_step_ms = 25.0
 [countermeasure]
 irrelevance_comparison_threshold = 0.99
 reaction_time_difference_threshold_ms = 50.0
+# PROVISIONAL engineering minimum for the independent median comparison;
+# requires protocol-owner approval and is distinct from the anomaly-screen floor.
+reaction_time_difference_minimum_valid_trials = 3
 compare_against_remaining_irrelevance = true
 deception_flag_on_detection = true
 
