@@ -168,6 +168,9 @@ def _build_config(data: object) -> ImprintConfig:
     _keys(blink_data, "blink_correction", {
         "method", "use_eye_channels", "compare_probe_irrelevance", "blink_ratio_difference_threshold",
         "require_significant_fisher_test", "remove_category_average_response", "fisher_significance_level",
+        "fisher_test_alternative",
+        "eog_blink_channel_names", "eog_blink_peak_to_peak_threshold_uv",
+        "eog_blink_window_duration_ms", "eog_blink_window_step_ms",
     })
     blink_correction = BlinkCorrectionSettings(
         method=_required(blink_data, "blink_correction", "method"),
@@ -177,6 +180,13 @@ def _build_config(data: object) -> ImprintConfig:
         require_significant_fisher_test=_required(blink_data, "blink_correction", "require_significant_fisher_test"),
         remove_category_average_response=_required(blink_data, "blink_correction", "remove_category_average_response"),
         fisher_significance_level=blink_data.get("fisher_significance_level"),
+        fisher_test_alternative=blink_data.get("fisher_test_alternative"),
+        eog_blink_channel_names=_optional_tuple_strings(
+            blink_data.get("eog_blink_channel_names"), "blink_correction.eog_blink_channel_names"
+        ),
+        eog_blink_peak_to_peak_threshold_uv=blink_data.get("eog_blink_peak_to_peak_threshold_uv", 100.0),
+        eog_blink_window_duration_ms=blink_data.get("eog_blink_window_duration_ms", 100.0),
+        eog_blink_window_step_ms=blink_data.get("eog_blink_window_step_ms", 25.0),
     )
 
     countermeasure_data = _table(root["countermeasure"], "countermeasure")

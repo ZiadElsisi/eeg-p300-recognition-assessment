@@ -31,6 +31,11 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.bootstrap.iterations == 1000
     assert config.bootstrap.minimum_probe_epochs == 10
     assert config.bootstrap.recognition_threshold == pytest.approx(0.90)
+    assert config.blink_correction.blink_ratio_difference_threshold == pytest.approx(0.10)
+    assert config.blink_correction.eog_blink_channel_names is None
+    assert config.blink_correction.eog_blink_peak_to_peak_threshold_uv == pytest.approx(100.0)
+    assert config.blink_correction.eog_blink_window_duration_ms == pytest.approx(100.0)
+    assert config.blink_correction.eog_blink_window_step_ms == pytest.approx(25.0)
     assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
     assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
 
@@ -52,6 +57,7 @@ def test_undecided_values_remain_unset():
     assert config.filtering.filter_order is None
     assert config.bootstrap.resampling_method == "without_replacement"
     assert config.blink_correction.fisher_significance_level is None
+    assert config.blink_correction.fisher_test_alternative is None
 
 
 def test_nested_overrides_change_effective_settings_and_generator_behavior():
@@ -75,6 +81,12 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"bootstrap": {"recognition_threshold": 1.1}}, "between 0 and 1"),
         ({"attention_evaluation": {"attention_threshold": 1.1}}, "attention_threshold must be between 0 and 1"),
         ({"additional_deception_checks": {"deception_checks_threshold": -0.1}}, "deception_checks_threshold must be between 0 and 1"),
+        ({"blink_correction": {"eog_blink_channel_names": ["VEOG", "VEOG"]}}, "duplicate names"),
+        ({"blink_correction": {"eog_blink_channel_names": ["a", "b", "c"]}}, "one channel or an ordered pair"),
+        ({"blink_correction": {"eog_blink_peak_to_peak_threshold_uv": 0}}, "threshold_uv must be positive"),
+        ({"blink_correction": {"eog_blink_window_step_ms": 101}}, "must not exceed"),
+        ({"blink_correction": {"eog_blink_window_duration_ms": 301}}, "fit within the stimulus"),
+        ({"blink_correction": {"fisher_test_alternative": "one-sided"}}, "must be 'greater', 'less', or 'two-sided'"),
         ({"session": {"inter_picture_interval_min_seconds": 4.0}}, "no greater than its maximum"),
         ({"session": {"block_count": 7}}, "must divide the derived total"),
     ],
