@@ -157,6 +157,33 @@ imprint/
   additional deception checks and learned recording quality.
 - Study-level evaluation (Task 28) remains pending.
 
+### 4.8 Study-level evaluation — Task 28
+
+- Implemented evaluation/study.py.
+- evaluate_study(results, cohort) joins participant
+  analysis results with evaluation-only ground truth
+  using participant_id.
+- Reports overall and per-condition outcome summaries.
+- Computes confusion matrix, accuracy, sensitivity,
+  specificity, precision, F1-score, FPR and FNR.
+- Binary metrics are restricted to conclusive KNOWING
+  and INNOCENT outcomes.
+- Reports inconclusive, unresolved and missing
+  outcomes separately.
+- Includes coverage metrics and 95% Wilson intervals.
+- Rejects duplicate and unknown participant IDs.
+- Ground truth remains isolated from participant
+  analysis and reporting.
+
+Verification:
+- Task 26: 45 tests passed.
+- Task 27: 8 tests passed.
+- Task 28: 15 tests passed.
+- Cross-task integration: 1 test passed.
+- Combined focused tests: 69 passed.
+- Full suite: 409 passed, 12 pre-existing failures.
+- No new test failures introduced.
+- Scientific validation on real EEG remains pending.
 
 ## 5. Function and API Inventory
 

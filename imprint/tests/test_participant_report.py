@@ -363,3 +363,66 @@ def test_report_export_rejects_non_finite_values(
         )
 
     assert not output_path.exists()
+
+def test_pipeline_report_and_study_integration(
+    analysis_result,
+    tmp_path,
+):
+    from imprint.evaluation import (
+        Participant,
+        ParticipantCohort,
+        ParticipantCondition,
+        evaluate_study,
+    )
+
+    cohort = ParticipantCohort(
+        participants=(
+            Participant(
+                "P001",
+                ParticipantCondition.KNOWING,
+            ),
+            Participant(
+                "P002",
+                ParticipantCondition.INNOCENT,
+            ),
+        ),
+        seed=42,
+    )
+
+    path = save_participant_report(
+        analysis_result,
+        tmp_path / "P001.json",
+    )
+
+    participant_report = json.loads(
+        path.read_text(encoding="utf-8")
+    )
+
+    study_report = evaluate_study(
+        [analysis_result],
+        cohort,
+    )
+
+    binary = study_report["binary_evaluation"]
+
+    assert participant_report["participant_id"] == "P001"
+
+    assert participant_report["recognition"]["decision"] == (
+        study_report["participant_outcomes"][0]["decision"]
+    )
+
+    assert binary["confusion_matrix"] == {
+        "tp": 1,
+        "tn": 0,
+        "fp": 0,
+        "fn": 0,
+    }
+
+    assert binary["accuracy"] == 1.0
+    assert binary["specificity"] is None
+
+    assert binary["conclusive_coverage"] == 0.5
+    assert binary["missing_participants"] == 1
+
+    assert "condition" not in participant_report
+    assert "ground_truth" not in participant_report
