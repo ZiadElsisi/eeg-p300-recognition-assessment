@@ -39,7 +39,9 @@ def required_recording_duration_s(
         for event in events
     )
     picture_margin_s = config.session.picture_duration_ms / 1000.0
-    final_margin_s = picture_margin_s
+    # Keep the final scheduled event fully available to the current analysis
+    # epoch as well as to the stimulus display and optional synthetic ERP.
+    final_margin_s = max(picture_margin_s, config.epoching.epoch_end_seconds)
     if include_p300:
         final_margin_s = max(final_margin_s, response_support_duration_s(config.synthetic_p300))
     return max(config.session.initial_delay_seconds, last_onset + final_margin_s)

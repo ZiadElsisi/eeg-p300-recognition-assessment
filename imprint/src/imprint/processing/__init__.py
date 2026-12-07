@@ -1,4 +1,20 @@
 """Source-independent EEG processing package."""
-from .blink_detection import BlinkEpochDetection, BlinkStatus, detect_blink_epoch
 
-__all__ = ["BlinkEpochDetection", "BlinkStatus", "detect_blink_epoch"]
+from .artifact_rejection import (
+    ArtifactRejection,
+    ArtifactRejectionResult,
+    RejectedEpoch,
+)
+from .baseline import BaselineCorrection
+from .epoching import EEGEpoching, EpochBatch
+from .filtering import EEGFilter
+
+__all__ = [
+    "ArtifactRejection",
+    "ArtifactRejectionResult",
+    "RejectedEpoch",
+    "BaselineCorrection",
+    "EEGEpoching",
+    "EpochBatch",
+    "EEGFilter",
+]

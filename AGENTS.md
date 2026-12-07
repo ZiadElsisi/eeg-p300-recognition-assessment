@@ -9,6 +9,7 @@ These instructions apply to every AI coding agent working in this repository, re
 3. Confirm whether the requested behavior already exists and identify reusable contracts and functions.
 4. Treat source code as the authority for current behavior. Distinguish approved decisions, provisional defaults, inferences, and unknowns.
 5. Preserve the Imprint package boundaries and inject the validated `ImprintConfig` rather than adding independent configuration reads or defaults.
+6. Before creating or updating an Imprint review, read `imprint/reviews/README.md`. Save the finished review as a PDF in the ignored `imprint/reviews/` folder, include the responsible person's exact name on the opening page, and ask the user if that name is not available or unambiguous.
 
 ## During implementation
 

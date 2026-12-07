@@ -95,4 +95,8 @@ class BaselineCorrection:
             data=corrected_data,
             sampling_rate_hz=epochs.sampling_rate_hz,
             events=epochs.events,
+            channels=epochs.channels,
+            times=epochs.times,
+            signal_unit=epochs.signal_unit,
+            recording_id=epochs.recording_id,
         )
