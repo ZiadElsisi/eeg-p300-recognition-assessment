@@ -7,6 +7,11 @@ from numbers import Integral
 import numpy as np
 
 from imprint.analysis.bootstrap import bootstrap, evaluate_bootstrap
+from imprint.analysis.blink import BlinkRatioResult
+from imprint.analysis.blink_countermeasure import (
+    BlinkCountermeasureStatus,
+    evaluate_blink_countermeasure,
+)
 from imprint.analysis.results import RecognitionResult, CheckResult, RecognitionDecision
 from imprint.config.settings import ImprintConfig
 
@@ -35,14 +40,39 @@ def calculate_recognition_decision(
     config: ImprintConfig,
     rng: np.random.Generator,
     seed: int,
+    blink_ratio_result: BlinkRatioResult,
 ) -> RecognitionResult:
     """Apply the existing checks and Probe-vs-Irrelevance decision rule.
 
     Configuration and the planned random stream are caller supplied. Seed is
     carried to bootstrap results as provenance and does not initialize RNG.
+    The required Task 23 result is checked by Task 24 before the P300
+    statistic: a triggered check returns INCONCLUSIVE, while unresolved or
+    insufficient Task 24 inputs return no recognition decision.
     """
     _validate_dependencies(config, rng, seed)
     checks_dict = {}
+    countermeasure_result = evaluate_blink_countermeasure(blink_ratio_result, config=config)
+    if countermeasure_result.status is BlinkCountermeasureStatus.INCONCLUSIVE:
+        return RecognitionResult(
+            result=RecognitionDecision.INCONCLUSIVE,
+            checks_dict=checks_dict,
+            recognition_rate=None,
+            threshold=None,
+            total_rounds=None,
+            investigation_required=False,
+            blink_countermeasure_result=countermeasure_result,
+        )
+    if countermeasure_result.status is not BlinkCountermeasureStatus.NOT_TRIGGERED:
+        return RecognitionResult(
+            result=None,
+            checks_dict=checks_dict,
+            recognition_rate=None,
+            threshold=None,
+            total_rounds=None,
+            investigation_required=False,
+            blink_countermeasure_result=countermeasure_result,
+        )
     probe_count_check = evaluate_probe_count(len(probe_amplitudes), config)
     checks_dict["probe_count_check"] = probe_count_check
     recording_quality_check = evaluate_recording_quality(recording_quality)
@@ -75,6 +105,7 @@ def calculate_recognition_decision(
             threshold=None,
             total_rounds=None,
             investigation_required=investigation_required,
+            blink_countermeasure_result=countermeasure_result,
         )
     bootstrap_result = bootstrap(
         first_amplitudes=probe_amplitudes,
@@ -100,6 +131,7 @@ def calculate_recognition_decision(
         threshold=recognition_threshold,
         total_rounds=len(bootstrap_result.rounds),
         investigation_required=investigation_required,
+        blink_countermeasure_result=countermeasure_result,
     )
 
 

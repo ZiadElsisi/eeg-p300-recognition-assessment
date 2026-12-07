@@ -5,8 +5,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from imprint.analysis.blink import detect_event_locked_blinks
 from imprint.config import load_config
 from imprint.core import ChannelInfo, ChannelRole, EventLabel, Recording, StimulusEvent
+from imprint.processing.blink_detection import BlinkStatus
+from imprint.analysis.blink import detect_event_locked_blinks
+from imprint.processing.blink_detection import BlinkStatus
 from imprint.processing.eog_regression import EOGRegression, EOGRegressionUnavailable
 
 
@@ -64,6 +68,58 @@ def test_channelwise_correction_and_p300_preservation(calibration, model):
     assert (corrected.channels, corrected.events, corrected.metadata, corrected.sampling_rate_hz,
             corrected.signal_unit) == (target.channels, target.events, target.metadata, RATE, "V")
     assert model.sample_count == calibration.n_samples
+
+
+def test_task23_uses_task22_preserved_eye_channel_without_changing_blink_result(model):
+    n_samples = 250
+    eye_b = np.zeros(n_samples)
+    eye_b[10:35] = 120e-6
+    eye_a = 10e-6 + np.arange(n_samples) * 1e-9
+    brain_b = 3e-6 + eye_b * SLOPES[0, 0] + eye_a * SLOPES[1, 0]
+    brain_a = 7e-6 + eye_b * SLOPES[0, 1] + eye_a * SLOPES[1, 1]
+    data = np.vstack((eye_b, brain_b, np.zeros(n_samples), eye_a, brain_a))
+    target = make_recording(data, "target")
+    config = load_config(overrides={
+        "blink_correction": {"eog_blink_channel_names": ["eye-b"]}
+    })
+
+    raw_blinks = detect_event_locked_blinks(target, config=config)
+    corrected = model.transform(target)
+    corrected_blinks = detect_event_locked_blinks(corrected, config=config)
+
+    assert raw_blinks.event_results[0].status is BlinkStatus.POSITIVE
+    assert corrected_blinks.event_results[0].status is BlinkStatus.POSITIVE
+    assert corrected_blinks.event_results[0].maximum_peak_to_peak_uv == pytest.approx(
+        raw_blinks.event_results[0].maximum_peak_to_peak_uv
+    )
+    np.testing.assert_array_equal(corrected.data[[0, 3]], target.data[[0, 3]])
+
+
+def test_task23_blink_detection_sees_original_eye_signal_before_and_after_task22(model):
+    from imprint.config import load_config
+
+    n_samples = 250
+    eye_b = np.zeros(n_samples)
+    eye_b[10:35] = 120e-6
+    eye_a = 10e-6 + np.arange(n_samples) * 1e-9
+    brain_b = 3e-6 + eye_b * SLOPES[0, 0] + eye_a * SLOPES[1, 0]
+    brain_a = 7e-6 + eye_b * SLOPES[0, 1] + eye_a * SLOPES[1, 1]
+    data = np.vstack((eye_b, brain_b, np.zeros(n_samples), eye_a, brain_a))
+    target = make_recording(data, "target")
+    config = load_config(overrides={
+        "blink_correction": {"eog_blink_channel_names": ["eye-b"]}
+    })
+
+    raw_result = detect_event_locked_blinks(target, config=config)
+    corrected = model.transform(target)
+    corrected_result = detect_event_locked_blinks(corrected, config=config)
+
+    assert raw_result.event_results[0].status is BlinkStatus.POSITIVE
+    assert corrected_result.event_results[0].status is BlinkStatus.POSITIVE
+    assert corrected_result.event_results[0].maximum_peak_to_peak_uv == pytest.approx(
+        raw_result.event_results[0].maximum_peak_to_peak_uv
+    )
+    np.testing.assert_array_equal(corrected.data[[0, 3]], target.data[[0, 3]])
 
 
 def test_correlated_neural_activity_in_fit_is_also_removed():
@@ -136,3 +192,24 @@ def test_flat_target_is_unavailable(calibration, model):
     data[3] = 0
     with pytest.raises(EOGRegressionUnavailable, match="Constant"):
         model.transform(make_recording(data, "target"))
+
+
+def test_recording_id_cannot_impersonate_session_id(calibration, model):
+    target = replace(calibration, metadata={"recording_id": model.session_id})
+    with pytest.raises(ValueError, match="participant/session"):
+        model.transform(target, allow_calibration_recording=True)
+    # A shared acquisition ID still identifies a session for older recordings.
+    same = replace(calibration, metadata={"recording_id": "cal"})
+    model.transform(same, allow_calibration_recording=True)
+
+
+def test_centering_retains_sub_ulp_mean_offset():
+    origin = 1.0
+    step = np.spacing(origin)
+    varying = np.array([0., 0., 1., 1.])
+    recording = make_recording(np.vstack([origin + step * varying, varying * step]),
+                               channels=(ChannelInfo("a", EYE), ChannelInfo("b", BRAIN)))
+    model = EOGRegression.fit(recording, config=load_config())
+    np.testing.assert_allclose(model.coefficients, [[1.]])
+    corrected = model.transform(recording, allow_calibration_recording=True)
+    np.testing.assert_allclose(corrected.data[1], step / 2, atol=0, rtol=1e-14)

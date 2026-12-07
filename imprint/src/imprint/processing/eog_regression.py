@@ -69,6 +69,9 @@ class EOGRegression:
     calibration_recording_id: str | None
     _calibration_data: ReferenceType[np.ndarray] = field(repr=False)
     _calibration_digest: bytes = field(repr=False)
+    _explicit_session: bool = field(repr=False)
+    _eog_origin: np.ndarray = field(repr=False)
+    _mean_offset: np.ndarray = field(repr=False)
 
     @classmethod
     def fit(cls, calibration_recording: Recording, *, config: ImprintConfig) -> EOGRegression:
@@ -85,14 +88,19 @@ class EOGRegression:
         participant, session, recording_id = _identity(recording)
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             try:
-                mean = eyes.mean(axis=0)
-                centered = eyes - mean
+                # Center relative to a sample so small variations survive a large DC offset.
+                origin = eyes[0].copy()
+                offsets = eyes - origin
+                mean_offset = offsets.mean(axis=0)
+                mean = origin + mean_offset
+                centered = offsets - mean_offset
+                brain_offsets = brain - brain[0]
                 # Scale columns so the conditioning check measures collinearity.
                 scale = np.max(np.abs(centered), axis=0)
                 # Reject designs losing roughly half of float64's precision.
                 cutoff = max(np.sqrt(np.finfo(float).eps), np.finfo(float).eps * recording.n_samples)
                 slopes, _, rank, _ = np.linalg.lstsq(
-                    centered / scale, brain - brain.mean(axis=0), rcond=cutoff,
+                    centered / scale, brain_offsets - brain_offsets.mean(axis=0), rcond=cutoff,
                 )
                 if rank != eyes.shape[1]:
                     raise EOGRegressionUnavailable("Rank-deficient or ill-conditioned EOG predictors")
@@ -103,9 +111,12 @@ class EOGRegression:
             raise EOGRegressionUnavailable("Non-finite fitted coefficients")
         slopes.setflags(write=False)
         mean.setflags(write=False)
+        origin.setflags(write=False)
+        mean_offset.setflags(write=False)
         return cls(slopes, mean, recording.channels, recording.sampling_rate_hz,
                    recording.n_samples, participant, session, recording_id, ref(recording.data),
-                   sha256(np.ascontiguousarray(recording.data)).digest())
+                   sha256(np.ascontiguousarray(recording.data)).digest(),
+                   "session_id" in recording.metadata, origin, mean_offset)
 
     def transform(self, recording: Recording, *, allow_calibration_recording: bool = False) -> Recording:
         """Subtract the centered EOG prediction using only fitted parameters.
@@ -119,7 +130,12 @@ class EOGRegression:
         eyes_idx = _indices(recording.channels, ChannelRole.EYE)
         brain_idx = _indices(recording.channels, ChannelRole.BRAIN)
         participant, session, recording_id = _identity(recording)
-        if (participant, session) != (self.participant_id, self.session_id):
+        if self._explicit_session and "session_id" in recording.metadata:
+            same_session = self.session_id == session
+        else:
+            # Without two session IDs, only shared acquisition identity is evidence.
+            same_session = recording_id is not None and recording_id == self.calibration_recording_id
+        if participant != self.participant_id or not same_session:
             raise ValueError("Calibration and target participant/session must match")
         if recording.channels != self.channels or recording.sampling_rate_hz != self.sampling_rate_hz:
             raise ValueError("Calibration and target channel layout and sampling rate must match")
@@ -140,7 +156,8 @@ class EOGRegression:
             raise ValueError("Recording cannot be represented losslessly in floating point")
         with np.errstate(over="raise", invalid="raise"):
             try:
-                corrected[brain_idx] -= ((eyes - self.eog_mean) @ self.coefficients).T
+                centered = (eyes - self._eog_origin) - self._mean_offset
+                corrected[brain_idx] -= (centered @ self.coefficients).T
             except FloatingPointError as exc:
                 raise EOGRegressionUnavailable("Numerically unstable EOG correction") from exc
         return Recording(corrected, recording.sampling_rate_hz, recording.channels,
