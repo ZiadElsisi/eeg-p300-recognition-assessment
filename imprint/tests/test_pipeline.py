@@ -948,3 +948,394 @@ def test_pipeline_artifact_rejection(artifact_indices):
         item.trial_id
         for item in measurements.measurements
     ] == expected_trial_ids
+
+def _make_eog_recordings():
+    sampling_rate = 250.0
+
+    channels = (
+        ChannelInfo("Pz", ChannelRole.BRAIN),
+        ChannelInfo("EOG", ChannelRole.EYE),
+    )
+
+    calibration_eye = (
+        20e-6 * np.sin(
+            2 * np.pi * 10
+            * np.arange(500) / sampling_rate
+        )
+    )
+
+    calibration = Recording(
+        data=np.vstack(
+            (0.5 * calibration_eye, calibration_eye)
+        ),
+        sampling_rate_hz=sampling_rate,
+        channels=channels,
+        metadata={
+            "participant_id": "P001",
+            "session_id": "session-001",
+            "recording_id": "calibration-001",
+        },
+    )
+
+    eye = np.zeros(2000)
+
+    eye[525:625] = (
+        500e-6 * np.sin(
+            2 * np.pi * 10
+            * np.arange(100) / sampling_rate
+        )
+    )
+
+    events = (
+        StimulusEvent(
+            participant_id="P001",
+            trial_id="trial-001",
+            stimulus_id="stimulus-0001",
+            block_id="block-001",
+            label=EventLabel.PROBE,
+            onset_time_s=2.0,
+            sample_index=500,
+        ),
+        StimulusEvent(
+            participant_id="P001",
+            trial_id="trial-002",
+            stimulus_id="stimulus-0002",
+            block_id="block-001",
+            label=EventLabel.IRRELEVANCE,
+            onset_time_s=5.0,
+            sample_index=1250,
+        ),
+    )
+
+    recording = Recording(
+        data=np.vstack((0.5 * eye, eye)),
+        sampling_rate_hz=sampling_rate,
+        channels=channels,
+        events=events,
+        metadata={
+            "participant_id": "P001",
+            "session_id": "session-001",
+            "recording_id": "recording-001",
+        },
+    )
+
+    return calibration, recording
+
+
+def test_eog_regression_before_artifact_rejection():
+    calibration, recording = _make_eog_recordings()
+
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    uncorrected = pipeline.preprocess(recording)
+
+    corrected = pipeline.preprocess(
+        recording,
+        calibration_recording=calibration,
+    )
+
+    assert uncorrected.rejected_count == 1
+    assert corrected.rejected_count == 0
+    assert corrected.accepted_count == 2
+
+    assert pipeline.apply_eog_regression(
+        recording
+    ) is recording
+
+
+def test_eog_regression_rejects_calibration_reuse():
+    _, recording = _make_eog_recordings()
+
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    with pytest.raises(
+        ValueError,
+        match="calibration",
+    ):
+        pipeline.apply_eog_regression(
+            recording,
+            calibration_recording=recording,
+        )
+
+
+def test_pipeline_blink_detection():
+    _, recording = _make_eog_recordings()
+
+    config = load_config(
+        overrides={
+            "session": {
+                "picture_duration_ms": 1500,
+            },
+            "blink_correction": {
+                "eog_blink_channel_names": ["EOG"],
+            },
+        }
+    )
+
+    pipeline = ParticipantAnalysisPipeline(config)
+
+    result = pipeline.run_blink_detection(recording)
+
+    probe = result.for_category(EventLabel.PROBE)
+
+    irrelevant = result.for_category(
+        EventLabel.IRRELEVANCE
+    )
+
+    assert probe.blink_positive_epochs == 1
+    assert probe.blink_proportion == 1.0
+
+    assert irrelevant.blink_negative_epochs == 1
+    assert irrelevant.blink_proportion == 0.0
+
+    assert result.probe_minus_irrelevance_difference == 1.0
+
+
+def test_pipeline_blink_detection_without_montage():
+    _, recording = _make_eog_recordings()
+
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    result = pipeline.run_blink_detection(recording)
+
+    assert all(
+        category.eligible_epochs == 0
+        for category in result.categories
+    )
+
+    assert sum(
+        category.unusable_epochs
+        for category in result.categories
+    ) == 2
+
+    assert result.probe_minus_irrelevance_difference is None
+
+def _make_analysis_recording(case="positive"):
+    sampling_rate = 250.0
+
+    specs = (
+        [(EventLabel.PROBE, "stimulus-0001")] * 10
+        + [(EventLabel.IRRELEVANCE, "stimulus-0002")] * 10
+        + [(EventLabel.IRRELEVANCE, "stimulus-0003")] * 10
+        + [(EventLabel.TARGET, "stimulus-0004")] * 10
+    )
+
+    if case == "missing_target":
+        specs = [
+            item for item in specs
+            if item[0] is not EventLabel.TARGET
+        ]
+
+    if case == "single_irrelevant":
+        specs = [
+            (
+                label,
+                "stimulus-0002"
+                if label is EventLabel.IRRELEVANCE
+                else stimulus_id,
+            )
+            for label, stimulus_id in specs
+        ]
+
+    data = np.zeros(
+        (2, (len(specs) * 3 + 3) * 250)
+    )
+
+    events = []
+
+    amplitudes = {
+        EventLabel.PROBE: (
+            1e-6 if case == "negative" else 10e-6
+        ),
+        EventLabel.IRRELEVANCE: 2e-6,
+        EventLabel.TARGET: 12e-6,
+    }
+
+    times = np.arange(250) / sampling_rate
+
+    for index, (label, stimulus_id) in enumerate(specs):
+        onset = 2.0 + index * 3.0
+        start = int(onset * sampling_rate)
+
+        events.append(
+            StimulusEvent(
+                participant_id="P001",
+                trial_id=f"trial-{index + 1:03d}",
+                stimulus_id=stimulus_id,
+                block_id="block-001",
+                label=label,
+                onset_time_s=onset,
+                sample_index=start,
+            )
+        )
+
+        # Controlled P300 waveform.
+        data[0, start:start + 250] = (
+            amplitudes[label]
+            * np.exp(
+                -0.5 * ((times - 0.4) / 0.06) ** 2
+            )
+        )
+
+        if case == "all_rejected":
+            data[0, start + 25:start + 125] += (
+                500e-6 * np.sin(
+                    2 * np.pi * 10
+                    * np.arange(100) / sampling_rate
+                )
+            )
+
+    return Recording(
+        data=data,
+        sampling_rate_hz=sampling_rate,
+        channels=(
+            ChannelInfo("Pz", ChannelRole.BRAIN),
+            ChannelInfo("EOG", ChannelRole.EYE),
+        ),
+        events=tuple(events),
+        metadata={
+            "participant_id": "P001",
+            "session_id": "session-001",
+            "recording_id": "recording-001",
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "case, expected_decision",
+    [
+        ("positive", RecognitionDecision.RECOGNISE),
+        ("negative", RecognitionDecision.NOT_RECOGNISE),
+        ("poor_quality", RecognitionDecision.INCONCLUSIVE),
+        ("all_rejected", RecognitionDecision.INCONCLUSIVE),
+        ("missing_target", RecognitionDecision.INCONCLUSIVE),
+        ("single_irrelevant", RecognitionDecision.INCONCLUSIVE),
+        ("missing_montage", None),
+    ],
+)
+def test_analyze_end_to_end(case, expected_decision):
+    overrides = {
+        "filtering": {
+            "filter_order": 4,
+        },
+        "session": {
+            "picture_duration_ms": 1500,
+        },
+        "bootstrap": {
+            "iterations": 40,
+        },
+    }
+
+    if case != "missing_montage":
+        overrides["blink_correction"] = {
+            "eog_blink_channel_names": ["EOG"],
+        }
+
+    config = load_config(overrides=overrides)
+
+    pipeline = ParticipantAnalysisPipeline(config)
+
+    recording = _make_analysis_recording(case)
+
+    result = pipeline.analyze(
+        recording,
+        participant_id="P001",
+        recording_quality=(case != "poor_quality"),
+    )
+
+    assert isinstance(result, ParticipantAnalysisResult)
+    assert result.participant_id == "P001"
+
+    assert result.recognition.result is expected_decision
+
+    assert result.artifact_rejection is not None
+    assert result.blink_ratio_result is not None
+    assert result.eog_regression_applied is False
+
+    assert (
+        result.valid_measurement_count
+        + result.excluded_measurement_count
+        + result.rejected_epoch_count
+        == len(recording.events)
+    )
+
+    if case == "all_rejected":
+        assert result.valid_measurement_count == 0
+
+        assert result.rejected_epoch_count == len(
+            recording.events
+        )
+
+        assert result.recording_quality is False
+        assert result.recognition.recognition_rate is None
+
+    else:
+        assert result.rejected_epoch_count == 0
+
+    if case == "positive":
+        assert result.recognition.recognition_rate == 1.0
+
+    elif case == "negative":
+        assert result.recognition.recognition_rate == 0.0
+
+    else:
+        assert result.recognition.recognition_rate is None
+
+    if case in ("missing_target", "single_irrelevant"):
+        assert (
+            result.recognition.checks_dict[
+                "p300_data_check"
+            ].passed is False
+        )
+
+    if case == "missing_montage":
+        assert (
+            result.recognition.blink_countermeasure_result.status
+            is BlinkCountermeasureStatus.INSUFFICIENT_DATA
+        )
+
+
+@pytest.mark.parametrize(
+    "participant_id",
+    ["", "P002"],
+)
+def test_analyze_rejects_invalid_participant(participant_id):
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    recording = _make_analysis_recording()
+
+    with pytest.raises(ValueError):
+        pipeline.analyze(
+            recording,
+            participant_id=participant_id,
+            recording_quality=True,
+        )
+
+
+def test_analyze_rejects_mixed_participant_events():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    recording = _make_analysis_recording()
+
+    mixed_event = replace(
+        recording.events[0],
+        participant_id="P002",
+    )
+
+    mixed_recording = replace(
+        recording,
+        events=(
+            mixed_event,
+            *recording.events[1:],
+        ),
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="different participant",
+    ):
+        pipeline.analyze(
+            mixed_recording,
+            participant_id="P001",
+            recording_quality=True,
+        )
