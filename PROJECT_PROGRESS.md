@@ -133,6 +133,31 @@ imprint/
 
 `data/erp_core`, `reporting`, and `cli` contain only package initializers. A notebook provides synthetic cohort orchestration; standalone participant pipeline/report/study-evaluation APIs remain absent.
 
+### 4.7 Participant analysis and reporting — Tasks 26–27
+
+- Task 26 provides a reusable ParticipantAnalysisPipeline in analysis/pipeline.py.
+- The pipeline integrates EOG regression, filtering, epoching,
+  artifact rejection, baseline correction, P300 measurement,
+  amplitude grouping, blink detection and recognition.
+- ParticipantAnalysisResult preserves measurements, exclusions,
+  artifact rejection records, blink results and quality status.
+- Task 27 provides participant report generation and JSON export
+  through reporting/participant.py.
+- Public reporting APIs:
+  - generate_participant_report(result)
+  - save_participant_report(result, output_path)
+- Reports preserve unavailable values as null and exclude raw EEG
+  arrays and participant-condition ground truth.
+- Report schema version: 1.
+- Task 26 tests: 45 passed.
+- Task 27 tests: 8 passed.
+- Combined focused tests: 53 passed.
+- Last full-suite run before Task 27: 385 passed, 12 failed.
+- Remaining dependencies: approved EOG/Fisher settings,
+  additional deception checks and learned recording quality.
+- Study-level evaluation (Task 28) remains pending.
+
+
 ## 5. Function and API Inventory
 
 The table prioritizes exported APIs and significant internal boundaries. Types below are source-declared where present; otherwise behavior is stated without inventing annotations.
