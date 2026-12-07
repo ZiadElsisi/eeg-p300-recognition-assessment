@@ -11,12 +11,54 @@ from imprint.analysis.pipeline import ParticipantAnalysisPipeline
 from imprint.analysis.bootstrap import evaluate_bootstrap
 from imprint.analysis.results import RecognitionDecision
 from imprint.analysis.results import ParticipantAnalysisResult
-import pytest
 from imprint.analysis.p300 import (
     P300Measurement,
     P300MeasurementSet,
     P300Exclusion,
 )
+from imprint.analysis.blink import (
+    BlinkRatioResult,
+    CategoryBlinkRatio,
+)
+
+from imprint.analysis.blink_countermeasure import (
+    BlinkCountermeasureStatus,
+)
+
+
+def _make_blink_ratio_result(
+    probe_count=10,
+    irrelevant_count=20,
+    target_count=10,
+):
+    """Build a synthetic no-blink summary for recognition unit tests."""
+    categories = tuple(
+        CategoryBlinkRatio(
+            category=label,
+            blink_positive_epochs=0,
+            blink_negative_epochs=count,
+            unusable_epochs=0,
+            eligible_epochs=count,
+            blink_proportion=0.0 if count else None,
+        )
+        for label, count in (
+            (EventLabel.PROBE, probe_count),
+            (EventLabel.IRRELEVANCE, irrelevant_count),
+            (EventLabel.TARGET, target_count),
+        )
+    )
+
+    difference = 0.0 if probe_count and irrelevant_count else None
+
+    return BlinkRatioResult(
+        event_results=(),
+        categories=categories,
+        probe_minus_irrelevance_difference=difference,
+        absolute_probe_irrelevance_difference=difference,
+        threshold_uv=100.0,
+        ratio_difference_threshold=0.10,
+    )
+
 
 def test_pipeline_measures_synthetic_recording():
     config = load_config(
@@ -90,6 +132,7 @@ def test_pipeline_measures_synthetic_recording():
         EventLabel.TARGET,
     }
 
+
 def test_primary_bootstrap_with_valid_amplitudes():
     config = load_config()
     pipeline = ParticipantAnalysisPipeline(config)
@@ -105,6 +148,7 @@ def test_primary_bootstrap_with_valid_amplitudes():
     assert result.sample_count_per_group == 10
     assert evaluate_bootstrap(result) == 1.0
 
+
 def test_primary_bootstrap_insufficient_probe_epochs():
     config = load_config()
     pipeline = ParticipantAnalysisPipeline(config)
@@ -115,6 +159,7 @@ def test_primary_bootstrap_insufficient_probe_epochs():
         participant_id="P001",
     )
     assert result is None
+
 
 def test_primary_bootstrap_missing_irrelevant_epochs():
     config = load_config()
@@ -128,6 +173,7 @@ def test_primary_bootstrap_missing_irrelevant_epochs():
 
     assert result is None
 
+
 def test_attention_check_passes():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -139,6 +185,7 @@ def test_attention_check_passes():
 
     assert result.passed is True
     assert result.measured_value == 1.0
+
 
 def test_attention_check_fails():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -152,6 +199,7 @@ def test_attention_check_fails():
     assert result.passed is False
     assert result.measured_value == 0.0
 
+
 def test_attention_check_missing_target():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -164,6 +212,7 @@ def test_attention_check_missing_target():
     assert result.passed is False
     assert result.measured_value is None
 
+
 def test_attention_check_missing_irrelevant():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -175,6 +224,7 @@ def test_attention_check_missing_irrelevant():
 
     assert result.passed is False
     assert result.measured_value is None
+
 
 def test_recognition_positive():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -189,11 +239,17 @@ def test_recognition_positive():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.RECOGNISE
     assert result.recognition_rate == 1.0
     assert result.investigation_required is False
+    assert result.blink_countermeasure_result is not None
+    assert (
+        result.blink_countermeasure_result.status
+        is BlinkCountermeasureStatus.NOT_TRIGGERED
+    )
 
 
 def test_recognition_negative():
@@ -209,6 +265,7 @@ def test_recognition_negative():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.NOT_RECOGNISE
@@ -229,6 +286,7 @@ def test_recognition_inconclusive_failed_attention():
         target_amplitudes=[1e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -249,6 +307,7 @@ def test_recognition_inconclusive_poor_recording_quality():
         target_amplitudes=[12e-6] * 10,
         recording_quality=False,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -269,11 +328,13 @@ def test_recognition_inconclusive_insufficient_probes():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(probe_count=5),
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
     assert result.recognition_rate is None
     assert result.checks_dict["probe_count_check"].passed is False
+
 
 def test_participant_analysis_result():
     from imprint.analysis.p300 import P300MeasurementSet
@@ -290,6 +351,7 @@ def test_participant_analysis_result():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     measurements = P300MeasurementSet(
@@ -309,6 +371,7 @@ def test_participant_analysis_result():
     assert result.valid_measurement_count == 0
     assert result.excluded_measurement_count == 0
 
+
 def test_participant_result_rejects_mixed_participants():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -322,6 +385,7 @@ def test_participant_result_rejects_mixed_participants():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     measurement = P300Measurement(
@@ -354,6 +418,7 @@ def test_participant_result_rejects_mixed_participants():
             recognition=recognition,
         )
 
+
 def test_participant_result_rejects_mixed_exclusions():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -367,6 +432,7 @@ def test_participant_result_rejects_mixed_exclusions():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     exclusion = P300Exclusion(
@@ -394,6 +460,7 @@ def test_participant_result_rejects_mixed_exclusions():
             p300_measurements=measurements,
             recognition=recognition,
         )
+
 
 def test_prepare_amplitudes_groups_by_category_and_stimulus():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -442,6 +509,8 @@ def test_prepare_amplitudes_groups_by_category_and_stimulus():
         "stimulus-0003": [2e-6, 3e-6],
         "stimulus-0004": [4e-6],
     }
+
+
 def test_prepare_amplitudes_with_empty_measurements():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -458,6 +527,7 @@ def test_prepare_amplitudes_with_empty_measurements():
     assert target == []
     assert irrelevant == []
     assert irrelevant_dict == {}
+
 
 def test_prepare_amplitudes_ignores_exclusions():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -502,6 +572,7 @@ def test_prepare_amplitudes_ignores_exclusions():
     assert irrelevant == []
     assert irrelevant_dict == {}
 
+
 def test_participant_rng_is_reproducible():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -517,6 +588,7 @@ def test_participant_rng_is_reproducible():
         rng1.random(10),
         rng2.random(10),
     )
+
 
 def test_participant_rng_isolated_between_participants():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -534,6 +606,7 @@ def test_participant_rng_isolated_between_participants():
         rng2.random(10),
     )
 
+
 def test_participant_rng_isolated_between_streams():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -549,6 +622,7 @@ def test_participant_rng_isolated_between_streams():
         rng1.random(10),
         rng2.random(10),
     )
+
 
 def test_participant_rng_is_order_independent():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -566,6 +640,7 @@ def test_participant_rng_is_order_independent():
     ).random(10)
 
     np.testing.assert_array_equal(first, second)
+
 
 def test_primary_bootstrap_is_reproducible_per_participant():
     pipeline = ParticipantAnalysisPipeline(load_config())
@@ -598,6 +673,7 @@ def test_primary_bootstrap_is_reproducible_per_participant():
     assert first == second
     assert first.rounds != other.rounds
 
+
 def test_recognition_is_reproducible_per_participant():
     pipeline = ParticipantAnalysisPipeline(load_config())
 
@@ -626,6 +702,7 @@ def test_recognition_is_reproducible_per_participant():
         target,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     pipeline.run_recognition(
@@ -635,6 +712,7 @@ def test_recognition_is_reproducible_per_participant():
         target,
         recording_quality=True,
         participant_id="P002",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     second = pipeline.run_recognition(
@@ -644,6 +722,7 @@ def test_recognition_is_reproducible_per_participant():
         target,
         recording_quality=True,
         participant_id="P001",
+        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert first == second

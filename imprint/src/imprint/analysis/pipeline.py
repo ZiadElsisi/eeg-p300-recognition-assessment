@@ -15,6 +15,7 @@ from ..processing.baseline import BaselineCorrection
 from .p300 import P300MeasurementSet, measure_p300
 from .data_preparation import data_preparation
 from .bootstrap import bootstrap, evaluate_bootstrap
+from .blink import BlinkRatioResult
 from .results import (
     BootstrapResult,
     CheckResult,
@@ -209,10 +210,12 @@ class ParticipantAnalysisPipeline:
             recording_quality: bool,
             *,
             participant_id: str,
+            blink_ratio_result: BlinkRatioResult,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
         seed = self.config.reproducibility.default_seed
+
         rng = self._create_participant_rng(
             participant_id,
             "recognition",
@@ -227,6 +230,7 @@ class ParticipantAnalysisPipeline:
             config=self.config,
             rng=rng,
             seed=seed,
+            blink_ratio_result=blink_ratio_result,
         )
 
 
