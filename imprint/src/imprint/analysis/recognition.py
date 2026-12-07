@@ -12,7 +12,12 @@ from imprint.analysis.blink_countermeasure import (
     BlinkCountermeasureStatus,
     evaluate_blink_countermeasure,
 )
-from imprint.analysis.results import RecognitionResult, CheckResult, RecognitionDecision
+from imprint.analysis.results import (
+    CheckResult,
+    CheckStatus,
+    RecognitionDecision,
+    RecognitionResult,
+)
 from imprint.config.settings import ImprintConfig
 
 
@@ -91,7 +96,9 @@ def calculate_recognition_decision(
         rng=rng,
         seed=seed,
     )
-    investigation_required = not irrelevant_vs_irrelevant_check.passed
+    investigation_required = (
+        irrelevant_vs_irrelevant_check.status is CheckStatus.DETECTED
+    )
     checks_dict["irrelevance_vs_irrelevance_check"] = irrelevant_vs_irrelevant_check
     if (
         not probe_count_check.passed
@@ -199,11 +206,47 @@ def evaluate_irrelevant_vs_irrelevant(
     seed: int,
 ) -> CheckResult:
     _validate_dependencies(config, rng, seed)
-    if len(irrelevance_dict) < 2:
-        raise ValueError("At least two irrelevant photos are required.")
     deception_checks_threshold = (
         config.additional_deception_checks.deception_checks_threshold
     )
+
+    def insufficient(reason: str) -> CheckResult:
+        return CheckResult(
+            passed=False,
+            measured_value=None,
+            threshold=deception_checks_threshold,
+            reason=reason,
+            status=CheckStatus.INSUFFICIENT_DATA,
+        )
+
+    if not isinstance(irrelevance_dict, dict):
+        return insufficient("Irrelevance measurements must be provided by stimulus item.")
+    if len(irrelevance_dict) < 2:
+        return insufficient("At least two Irrelevance items are required.")
+
+    # Validate every item before starting any bootstrap round. This prevents a
+    # malformed later item from being mistaken for a successful aggregate
+    # check after earlier items have already been processed.
+    for stimulus_id, amplitudes in irrelevance_dict.items():
+        try:
+            values = np.asarray(amplitudes)
+        except (TypeError, ValueError):
+            return insufficient(f"Irrelevance item {stimulus_id!r} has invalid measurements.")
+        if values.ndim != 1 or values.size == 0:
+            return insufficient(
+                f"Irrelevance item {stimulus_id!r} must contain a non-empty one-dimensional measurement group."
+            )
+        if not np.issubdtype(values.dtype, np.number) or np.issubdtype(
+            values.dtype, np.complexfloating
+        ):
+            return insufficient(
+                f"Irrelevance item {stimulus_id!r} measurements must be real numeric values."
+            )
+        if not np.all(np.isfinite(values)):
+            return insufficient(
+                f"Irrelevance item {stimulus_id!r} measurements must all be finite."
+            )
+
     for key_1, value_1 in irrelevance_dict.items():
         first_amplitude = value_1
         second_amplitude = []
@@ -221,8 +264,7 @@ def evaluate_irrelevant_vs_irrelevant(
             seed=int(seed),
         )
         rate = evaluate_bootstrap(bootstrap_result)
-        deceive = True if rate >= deception_checks_threshold else False
-        if deceive:
+        if rate >= deception_checks_threshold:
             return CheckResult(
                 passed=False,
                 measured_value=rate,
@@ -231,12 +273,14 @@ def evaluate_irrelevant_vs_irrelevant(
                     f"the {key_1}'s response is higher than all other irrelevant "
                     "photos' responses."
                 ),
+                status=CheckStatus.DETECTED,
             )
     return CheckResult(
         passed=True,
         measured_value=None,
         threshold=deception_checks_threshold,
         reason="all irrelevant photos responses are similar",
+        status=CheckStatus.PASSED,
     )
 
 

@@ -10,12 +10,29 @@ class RecognitionDecision(Enum):
     RECOGNISE = "recognise"
     NOT_RECOGNISE = "doesn't recognise"
     INCONCLUSIVE = "inconclusive"
+
+
+class CheckStatus(str, Enum):
+    """Distinguish evaluated checks from checks that lacked usable data."""
+
+    PASSED = "passed"
+    DETECTED = "detected"
+    INSUFFICIENT_DATA = "insufficient_data"
+
+
 @dataclass(frozen=True)
 class CheckResult:
+    """Outcome of one analysis check.
+
+    ``status`` is optional for compatibility with existing result construction;
+    checks that need to distinguish a detection from unavailable data can set it.
+    """
+
     passed: bool
     measured_value: float | int | None
     threshold: float | int | None
     reason: str
+    status: CheckStatus | None = None
 
 @dataclass(frozen=True)
 class BootstrapRoundResult:
