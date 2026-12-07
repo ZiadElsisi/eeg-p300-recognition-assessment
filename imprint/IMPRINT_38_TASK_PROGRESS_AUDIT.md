@@ -9,10 +9,10 @@
 
 | Status | Count |
 |---|---:|
-| DONE | 18 |
+| DONE | 19 |
 | REGRESSED | 0 |
-| PARTIALLY DONE | 5 |
-| NOT DONE | 14 |
+| PARTIALLY DONE | 7 |
+| NOT DONE | 11 |
 | NOT VERIFIED | 1 |
 | **Total** | **38** |
 
@@ -47,9 +47,9 @@ P300 measurement is implemented and its 22 dedicated tests pass. Bootstrap is im
 | 19 | Implement recognition decision | **DONE** | `calculate_recognition_decision()` imports through valid package paths and receives config/RNG/seed provenance for bootstrap calls. Existing check order, thresholds, and decision behavior were preserved. Nine tests cover the existing outcomes/gates and injected dependencies. Recording-to-decision integration remains Task 26. |
 | 20 | Implement inconclusive safeguards | **DONE** | Probe-count, upstream recording-quality, and failed-attention gates return INCONCLUSIVE and are covered by recognition tests. Task 20 consumes a quality decision; it does not train or calculate the quality assessment. Task 30 now owns the proposed learned assessment as an ERP Core implementation subtask, and Task 26 will pass its result through the analysis pipeline. |
 | 21 | Implement Target attention check | **PARTIAL** | Configured Target-vs-Irrelevance bootstrap check is implemented and covered by recognition tests. It still accepts derived amplitude arrays directly and is not connected to the participant pipeline. |
-| 22 | Implement EOG-based blink regression | **NOT DONE** | No blink regression, eye-signal correction, or P300-preservation test exists. |
-| 23 | Implement category-adjusted blink ratio | **NOT DONE** | No category-specific blink ratio calculation or validation exists. |
-| 24 | Implement blink countermeasure check | **NOT DONE** | Blink countermeasure logic is absent. Reaction-time helper functions in recognition are `pass` stubs and do not implement this task. |
+| 22 | Implement EOG-based blink regression | **DONE** | Standalone continuous Recording fit/transform in `processing/eog_regression.py` uses explicit same-session calibration and all available EYE predictors to correct BRAIN rows. Thirteen synthetic tests cover recovery, P300 preservation, correlated neural loss, failed fits, session identity, numerical centering and contract preservation. Task 23 consumes preserved eye rows; a BRAIN-referenced derivation must use the pre-regression Recording. Automatic recording-to-decision orchestration and real-data validation remain open. |
+| 23 | Implement category-adjusted blink ratio | **PARTIAL** | Experimental moving-window EOG peak-to-peak detector and per-category positive/negative/unusable/eligible counts and proportions are implemented. Counts provide the positive/negative cells needed for Task 24's 2×2 table; Probe-minus-Irrelevance difference is signed. A trial is unusable when the tested stimulus interval crosses recording bounds; a longer P300 epoch crossing a boundary does not invalidate a complete stimulus interval. Original EOG is screened before optional category-average subtraction; when a bipolar derivation includes a BRAIN reference, the caller must pass the pre-Task-22-regression Recording. Target remains separate. The 100 ms window, 25 ms step, strict >100 µV threshold and stimulus interval are preliminary; explicit montage configuration and actual IMPRINT recordings with reference labels are still needed for calibration/validation. Task 24 consumes this result; montage confirmation and IMPRINT data/labels remain required for scientific validation. |
+| 24 | Implement blink countermeasure check | **PARTIAL** | `analysis/blink_countermeasure.py` consumes Task 23 counts and proportions, validates their consistency, constructs the Probe/Irrelevance positive-negative 2-by-2 table, and applies Fisher exact only after explicit alpha and alternative are configured. The participant recognition API applies this check before the P300 statistic. A triggered check returns INCONCLUSIVE; unresolved policy or insufficient data withholds the decision (`result=None`). Protocol values remain unresolved; no real IMPRINT recordings or labels are available. |
 | 25 | Implement additional deception checks | **PARTIAL** | A check for a dominant Irrelevance item is implemented and exercised through recognition tests. The broader configured checks, including reaction-time analysis, are absent or stubs. |
 | 26 | Integrate participant analysis pipeline | **NOT DONE** | The undefined event-label/type imports and stimulus grouping field in data preparation are now implemented: event `stimulus_id` is propagated into P300 measurements and Irrelevance values group by that ID. Remaining subtasks: connect filtering, epoching, baseline correction, and artifact rejection; consume the future Task 30 quality result and pass its boolean gate plus P300 measurements into recognition; add integration tests proving condition truth is unavailable. |
 | 27 | Generate participant report | **NOT DONE** | Reporting package contains only an initializer; no report schema or generator exists. |
@@ -66,6 +66,15 @@ P300 measurement is implemented and its 22 dedicated tests pass. Bootstrap is im
 | 38 | Final validation and completion report | **NOT DONE** | No complete analysis workflow exists; the full suite has one outstanding unrelated source-text assertion failure. A project completion validation cannot be produced. |
 
 ## Verification performed
+
+- 2026-12-07 (Task 23): Full Imprint suite: **303 passed, 1 failed**. Failure remains the brittle `test_production_p300_generator_does_not_accept_evaluation_truth` source-text assertion that also matches explanatory docstring text. ERP CORE P3 read-only inspection found 40 raw participant files and no nonempty EEGLAB rejection arrays; this is not blink detector validation.
+- 2026-12-07 (Task 23 acceptance review): Focused Task 23, Task 22 regression and config suite: **71 passed**. Full Imprint suite: **305 passed, 1 failed** on the same existing source-text assertion. Added regression coverage for an event epoch crossing recording bounds and for preserving the sign of Probe minus Irrelevance.
+- 2026-12-07 (Task 24 initial implementation): Focused Task 23/24, Task 22 regression and config suite: **79 passed**. Full Imprint suite: **313 passed, 1 failed** on the previously known synthetic-P300 source-text assertion. Tests use an explicit alpha override to exercise both Fisher branches; the default remains `None` and yields configuration-unresolved when needed.
+- 2026-12-07 (Task 23 final review): Fixed recording-edge handling so only an incomplete stimulus blink interval is unusable, and guarded moving-window PTP against integer overflow and non-finite derived ranges. Focused Task 23, Task 22 regression, and config tests: **74 passed**. Full suite: **316 passed, 1 unrelated failure** on the existing synthetic-P300 source-text assertion. No actual IMPRINT CIT recordings or independent blink labels were found; detector parameters remain preliminary.
+
+- 2026-12-05 (Tasks 22–23): focused EOG regression, blink adjustment, configuration and P300 suites: 73 passed. Full run: 285 passed, 1 failed, 0 skipped. The existing synthetic-P300 source-text assertion matched a docstring.
+
+- 2026-12-04, Task 22 worktree at `730bdda`: focused 11 passed. Full suite 272 passed, 1 failed, 0 skipped. Configured repository Pyright run: 63 errors, all outside the two Task 22 files, 0 warnings. The previously recorded docstring assertion is the only failure. Historical runs below reflect different test inventories.
 
 - `pipenv run pytest -q` from `imprint/`: **285 passed, 1 failed**. `test_production_p300_generator_does_not_accept_evaluation_truth` uses a source-text substring assertion that matches explanatory docstring text.
 - `pipenv run pytest -q tests/test_recognition.py tests/test_bootstrap.py`: **24 passed** (nine recognition cases and 15 bootstrap cases).
@@ -85,7 +94,7 @@ P300 measurement is implemented and its 22 dedicated tests pass. Bootstrap is im
 2. Implement artifact rejection and the Task 26 participant analysis pipeline, including wiring the future Task 30 quality result into the Task 20 gate.
 3. Add end-to-end processing/decision and truth-isolation tests under Task 33 after the pipeline exists.
 4. Complete remaining Task 21/25 integration and reaction-time countermeasure behavior where those task contracts require more than standalone derived-amplitude checks.
-5. Implement blink/EOG simulation and correction, then evaluate category bias and P300 preservation.
+5. Implement blink/EOG simulation, evaluate category bias and validate calibrated correction on real data.
 6. Complete study-level evaluation, reporting, ERP Core/hardware boundaries, CLI, provenance, and final validation.
 
 ## Scope caveats
@@ -93,3 +102,5 @@ P300 measurement is implemented and its 22 dedicated tests pass. Bootstrap is im
 - P300 generation parameters and five-condition response mappings remain provisional simulation assumptions, not validated physiology.
 - The separate 48-level noise/signal/repetition grid and 800-participant experiment design are not implemented by this audit's current features.
 - No dependencies were installed during this audit.
+
+- 2026-12-07 (coordinated integration): Added Task 22/23 original-EOG provenance coverage, explicit Fisher alpha/alternative config, Task 23 ratio/count consistency checks, and the Task 24 participant recognition gate. Focused suite: 93 passed. Full suite: 327 passed, 1 unrelated failure on the existing synthetic-P300 source-text assertion.

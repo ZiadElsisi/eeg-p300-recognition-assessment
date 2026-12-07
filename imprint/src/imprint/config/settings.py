@@ -233,6 +233,11 @@ class BlinkCorrectionSettings:
     require_significant_fisher_test: bool
     remove_category_average_response: bool
     fisher_significance_level: float | None = None
+    fisher_test_alternative: str | None = None
+    eog_blink_channel_names: tuple[str, ...] | None = None
+    eog_blink_peak_to_peak_threshold_uv: float = 100.0
+    eog_blink_window_duration_ms: float = 100.0
+    eog_blink_window_step_ms: float = 25.0
 
     def __post_init__(self) -> None:
         if self.method != "regression":
@@ -247,6 +252,25 @@ class BlinkCorrectionSettings:
             level = _finite_real("blink_correction.fisher_significance_level", self.fisher_significance_level)
             if not 0 < level < 1:
                 raise ValueError("blink_correction.fisher_significance_level must be between 0 and 1")
+        if self.fisher_test_alternative is not None and (
+            not isinstance(self.fisher_test_alternative, str)
+            or self.fisher_test_alternative not in {"greater", "less", "two-sided"}
+        ):
+            raise ValueError(
+                "blink_correction.fisher_test_alternative must be 'greater', 'less', or 'two-sided'"
+            )
+        if self.eog_blink_channel_names is not None:
+            if len(self.eog_blink_channel_names) not in (1, 2):
+                raise ValueError("blink_correction.eog_blink_channel_names must name one channel or an ordered pair")
+            _names("blink_correction.eog_blink_channel_names", self.eog_blink_channel_names)
+        if _finite_real("blink_correction.eog_blink_peak_to_peak_threshold_uv", self.eog_blink_peak_to_peak_threshold_uv) <= 0:
+            raise ValueError("blink_correction.eog_blink_peak_to_peak_threshold_uv must be positive")
+        if _finite_real("blink_correction.eog_blink_window_duration_ms", self.eog_blink_window_duration_ms) <= 0:
+            raise ValueError("blink_correction.eog_blink_window_duration_ms must be positive")
+        if _finite_real("blink_correction.eog_blink_window_step_ms", self.eog_blink_window_step_ms) <= 0:
+            raise ValueError("blink_correction.eog_blink_window_step_ms must be positive")
+        if self.eog_blink_window_step_ms > self.eog_blink_window_duration_ms:
+            raise ValueError("blink_correction.eog_blink_window_step_ms must not exceed its window duration")
 
 
 @dataclass(frozen=True)
@@ -467,6 +491,8 @@ class ImprintConfig:
             raise ValueError("p300.channel must match signal.primary_p300_channel")
         if self.p300.channel not in self.signal.brain_channels:
             raise ValueError("p300.channel must be one of signal.brain_channels")
+        if self.blink_correction.eog_blink_window_duration_ms > self.session.picture_duration_ms:
+            raise ValueError("blink-correction window duration must fit within the stimulus presentation")
         if self.synthetic.n_channels != self.signal.total_channel_count:
             raise ValueError("synthetic channel count must match signal.total_channel_count")
         if self.synthetic.sampling_rate != self.signal.sampling_rate:
