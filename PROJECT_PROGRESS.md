@@ -145,6 +145,58 @@ imprint/
 `data/erp_core` contains a development/test event TSV adapter; `reporting` and `cli` remain package placeholders. Processing includes tested filtering, epoching, baseline correction, EOG regression, and experimental blink screening. Task 25 includes event-linked extraction, experimental anomaly detection, and a provisional Initial RT Difference implementation awaiting protocol-owner approval; no RT bootstrap decision is defined. Artifact rejection, participant pipeline, study-level metrics, report generation, CLI, and end-to-end orchestration remain absent.
 `data/erp_core`, `reporting`, and `cli` contain only package initializers. A notebook provides synthetic cohort orchestration; standalone participant pipeline/report/study-evaluation APIs remain absent.
 
+### 4.7 Participant analysis and reporting — Tasks 26–27
+
+- Task 26 provides a reusable ParticipantAnalysisPipeline in analysis/pipeline.py.
+- The pipeline integrates EOG regression, filtering, epoching,
+  artifact rejection, baseline correction, P300 measurement,
+  amplitude grouping, blink detection and recognition.
+- ParticipantAnalysisResult preserves measurements, exclusions,
+  artifact rejection records, blink results and quality status.
+- Task 27 provides participant report generation and JSON export
+  through reporting/participant.py.
+- Public reporting APIs:
+  - generate_participant_report(result)
+  - save_participant_report(result, output_path)
+- Reports preserve unavailable values as null and exclude raw EEG
+  arrays and participant-condition ground truth.
+- Report schema version: 1.
+- Task 26 tests: 45 passed.
+- Task 27 tests: 8 passed.
+- Combined focused tests: 53 passed.
+- Last full-suite run before Task 27: 385 passed, 12 failed.
+- Remaining dependencies: approved EOG/Fisher settings,
+  additional deception checks and learned recording quality.
+- Study-level evaluation (Task 28) remains pending.
+
+### 4.8 Study-level evaluation — Task 28
+
+- Implemented evaluation/study.py.
+- evaluate_study(results, cohort) joins participant
+  analysis results with evaluation-only ground truth
+  using participant_id.
+- Reports overall and per-condition outcome summaries.
+- Computes confusion matrix, accuracy, sensitivity,
+  specificity, precision, F1-score, FPR and FNR.
+- Binary metrics are restricted to conclusive KNOWING
+  and INNOCENT outcomes.
+- Reports inconclusive, unresolved and missing
+  outcomes separately.
+- Includes coverage metrics and 95% Wilson intervals.
+- Rejects duplicate and unknown participant IDs.
+- Ground truth remains isolated from participant
+  analysis and reporting.
+
+Verification:
+- Task 26: 45 tests passed.
+- Task 27: 8 tests passed.
+- Task 28: 15 tests passed.
+- Cross-task integration: 1 test passed.
+- Combined focused tests: 69 passed.
+- Full suite: 409 passed, 12 pre-existing failures.
+- No new test failures introduced.
+- Scientific validation on real EEG remains pending.
+
 ## 5. Function and API Inventory
 
 The table prioritizes exported APIs and significant internal boundaries. Types below are source-declared where present; otherwise behavior is stated without inventing annotations.
