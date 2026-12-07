@@ -97,6 +97,7 @@ def test_primary_bootstrap_with_valid_amplitudes():
     result = pipeline.run_primary_bootstrap(
         probe_amplitudes=[10e-6] * 10,
         irrelevant_amplitudes=[2e-6] * 20,
+        participant_id="P001",
     )
 
     assert result is not None
@@ -111,6 +112,7 @@ def test_primary_bootstrap_insufficient_probe_epochs():
     result = pipeline.run_primary_bootstrap(
         probe_amplitudes=[10e-6] * 5,
         irrelevant_amplitudes=[2e-6] * 20,
+        participant_id="P001",
     )
     assert result is None
 
@@ -121,6 +123,7 @@ def test_primary_bootstrap_missing_irrelevant_epochs():
     result = pipeline.run_primary_bootstrap(
         probe_amplitudes=[10e-6] * 10,
         irrelevant_amplitudes=[],
+        participant_id="P001",
     )
 
     assert result is None
@@ -131,6 +134,7 @@ def test_attention_check_passes():
     result = pipeline.run_attention_check(
         [12e-6] * 10,
         [2e-6] * 20,
+        participant_id="P001",
     )
 
     assert result.passed is True
@@ -142,6 +146,7 @@ def test_attention_check_fails():
     result = pipeline.run_attention_check(
         [2e-6] * 10,
         [12e-6] * 20,
+        participant_id="P001",
     )
 
     assert result.passed is False
@@ -153,6 +158,7 @@ def test_attention_check_missing_target():
     result = pipeline.run_attention_check(
         [],
         [2e-6] * 20,
+        participant_id="P001",
     )
 
     assert result.passed is False
@@ -164,6 +170,7 @@ def test_attention_check_missing_irrelevant():
     result = pipeline.run_attention_check(
         [12e-6] * 10,
         [],
+        participant_id="P001",
     )
 
     assert result.passed is False
@@ -181,6 +188,7 @@ def test_recognition_positive():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     assert result.result == RecognitionDecision.RECOGNISE
@@ -200,6 +208,7 @@ def test_recognition_negative():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     assert result.result == RecognitionDecision.NOT_RECOGNISE
@@ -219,6 +228,7 @@ def test_recognition_inconclusive_failed_attention():
         },
         target_amplitudes=[1e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -238,6 +248,7 @@ def test_recognition_inconclusive_poor_recording_quality():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=False,
+        participant_id="P001",
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -257,6 +268,7 @@ def test_recognition_inconclusive_insufficient_probes():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -277,6 +289,7 @@ def test_participant_analysis_result():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     measurements = P300MeasurementSet(
@@ -308,6 +321,7 @@ def test_participant_result_rejects_mixed_participants():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     measurement = P300Measurement(
@@ -352,6 +366,7 @@ def test_participant_result_rejects_mixed_exclusions():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        participant_id="P001",
     )
 
     exclusion = P300Exclusion(
@@ -486,3 +501,149 @@ def test_prepare_amplitudes_ignores_exclusions():
     assert target == []
     assert irrelevant == []
     assert irrelevant_dict == {}
+
+def test_participant_rng_is_reproducible():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    rng1 = pipeline._create_participant_rng(
+        "P001", "recognition"
+    )
+
+    rng2 = pipeline._create_participant_rng(
+        "P001", "recognition"
+    )
+
+    np.testing.assert_array_equal(
+        rng1.random(10),
+        rng2.random(10),
+    )
+
+def test_participant_rng_isolated_between_participants():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    rng1 = pipeline._create_participant_rng(
+        "P001", "recognition"
+    )
+
+    rng2 = pipeline._create_participant_rng(
+        "P002", "recognition"
+    )
+
+    assert not np.array_equal(
+        rng1.random(10),
+        rng2.random(10),
+    )
+
+def test_participant_rng_isolated_between_streams():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    rng1 = pipeline._create_participant_rng(
+        "P001", "recognition"
+    )
+
+    rng2 = pipeline._create_participant_rng(
+        "P001", "attention"
+    )
+
+    assert not np.array_equal(
+        rng1.random(10),
+        rng2.random(10),
+    )
+
+def test_participant_rng_is_order_independent():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    first = pipeline._create_participant_rng(
+        "P001", "recognition"
+    ).random(10)
+
+    pipeline._create_participant_rng(
+        "P002", "recognition"
+    ).random(10)
+
+    second = pipeline._create_participant_rng(
+        "P001", "recognition"
+    ).random(10)
+
+    np.testing.assert_array_equal(first, second)
+
+def test_primary_bootstrap_is_reproducible_per_participant():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    probe = [value * 1e-6 for value in range(1, 11)]
+    irrelevant = [value * 1e-6 for value in range(1, 21)]
+
+    first = pipeline.run_primary_bootstrap(
+        probe,
+        irrelevant,
+        participant_id="P001",
+    )
+
+    other = pipeline.run_primary_bootstrap(
+        probe,
+        irrelevant,
+        participant_id="P002",
+    )
+
+    second = pipeline.run_primary_bootstrap(
+        probe,
+        irrelevant,
+        participant_id="P001",
+    )
+
+    assert first is not None
+    assert other is not None
+    assert second is not None
+
+    assert first == second
+    assert first.rounds != other.rounds
+
+def test_recognition_is_reproducible_per_participant():
+    pipeline = ParticipantAnalysisPipeline(load_config())
+
+    probe = [value * 1e-6 for value in range(5, 15)]
+
+    irrelevant_dict = {
+        "stimulus-0001": [
+            value * 1e-6 for value in range(1, 11)
+        ],
+        "stimulus-0002": [
+            value * 1e-6 for value in range(3, 13)
+        ],
+    }
+
+    irrelevant = (
+        irrelevant_dict["stimulus-0001"]
+        + irrelevant_dict["stimulus-0002"]
+    )
+
+    target = [15e-6] * 10
+
+    first = pipeline.run_recognition(
+        probe,
+        irrelevant,
+        irrelevant_dict,
+        target,
+        recording_quality=True,
+        participant_id="P001",
+    )
+
+    pipeline.run_recognition(
+        probe,
+        irrelevant,
+        irrelevant_dict,
+        target,
+        recording_quality=True,
+        participant_id="P002",
+    )
+
+    second = pipeline.run_recognition(
+        probe,
+        irrelevant,
+        irrelevant_dict,
+        target,
+        recording_quality=True,
+        participant_id="P001",
+    )
+
+    assert first == second

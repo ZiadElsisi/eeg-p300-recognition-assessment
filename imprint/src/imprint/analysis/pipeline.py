@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-
+import hashlib
 from ..config.settings import ImprintConfig
 from ..core.recording import Recording, ChannelInfo
 from ..core.events import StimulusEvent
@@ -42,6 +42,34 @@ class ParticipantAnalysisPipeline:
 
     def __init__(self, config: ImprintConfig) -> None:
         self.config = config
+
+    def _create_participant_rng(
+        self,
+        participant_id: str,
+        stream: str,
+    ) -> np.random.Generator:
+        """Create a reproducible participant-specific random stream."""
+
+        if not isinstance(participant_id, str) or not participant_id.strip():
+            raise ValueError("participant_id cannot be empty")
+
+        seed = self.config.reproducibility.default_seed
+
+        digest = hashlib.sha256(
+            f"imprint.analysis.{stream}:{participant_id}".encode("utf-8")
+        ).digest()
+
+        participant_key = tuple(
+            int.from_bytes(digest[i:i + 4], "little")
+            for i in range(0, 16, 4)
+        )
+
+        seed_sequence = np.random.SeedSequence(
+            seed,
+            spawn_key=participant_key,
+        )
+
+        return np.random.default_rng(seed_sequence)
 
     def measure(self, recording: Recording) -> P300MeasurementSet:
         """Run the currently available processing stages."""
@@ -107,9 +135,11 @@ class ParticipantAnalysisPipeline:
         return data_preparation(measurements)
 
     def run_primary_bootstrap(
-        self,
-        probe_amplitudes: list[float],
-        irrelevant_amplitudes: list[float],
+            self,
+            probe_amplitudes: list[float],
+            irrelevant_amplitudes: list[float],
+            *,
+            participant_id: str,
     ) -> BootstrapResult | None:
         """Run the primary recognition bootstrap."""
 
@@ -123,7 +153,11 @@ class ParticipantAnalysisPipeline:
             return None
 
         seed = self.config.reproducibility.default_seed
-        rng = np.random.default_rng(seed)
+
+        rng = self._create_participant_rng(
+            participant_id,
+            "primary_bootstrap",
+        )
 
         return bootstrap(
             first_amplitudes=probe_amplitudes,
@@ -136,9 +170,11 @@ class ParticipantAnalysisPipeline:
         )
 
     def run_attention_check(
-        self,
-        target_amplitudes: list[float],
-        irrelevant_amplitudes: list[float],
+            self,
+            target_amplitudes: list[float],
+            irrelevant_amplitudes: list[float],
+            *,
+            participant_id: str,
     ) -> CheckResult:
         """Evaluate participant attention."""
 
@@ -151,7 +187,10 @@ class ParticipantAnalysisPipeline:
             )
 
         seed = self.config.reproducibility.default_seed
-        rng = np.random.default_rng(seed)
+        rng = self._create_participant_rng(
+            participant_id,
+            "attention",
+        )
 
         return evaluate_attention(
             target_amplitudes,
@@ -162,17 +201,22 @@ class ParticipantAnalysisPipeline:
         )
 
     def run_recognition(
-        self,
-        probe_amplitudes: list[float],
-        irrelevant_amplitudes: list[float],
-        irrelevant_dict: dict[str, list[float]],
-        target_amplitudes: list[float],
-        recording_quality: bool,
+            self,
+            probe_amplitudes: list[float],
+            irrelevant_amplitudes: list[float],
+            irrelevant_dict: dict[str, list[float]],
+            target_amplitudes: list[float],
+            recording_quality: bool,
+            *,
+            participant_id: str,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
         seed = self.config.reproducibility.default_seed
-        rng = np.random.default_rng(seed)
+        rng = self._create_participant_rng(
+            participant_id,
+            "recognition",
+        )
 
         return calculate_recognition_decision(
             probe_amplitudes=probe_amplitudes,
