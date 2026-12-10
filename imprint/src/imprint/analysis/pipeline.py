@@ -39,12 +39,6 @@ from .results import (
     RecognitionDecision,
 )
 
-from .blink_countermeasure import (
-    BlinkCountermeasureStatus,
-    evaluate_blink_countermeasure,
-)
-
-
 class ParticipantAnalysisPipeline:
     """Coordinate processing and analysis for one recording."""
 
@@ -324,7 +318,6 @@ class ParticipantAnalysisPipeline:
             recording_quality: bool,
             *,
             participant_id: str,
-            blink_ratio_result: BlinkRatioResult,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
@@ -344,7 +337,6 @@ class ParticipantAnalysisPipeline:
             config=self.config,
             rng=rng,
             seed=seed,
-            blink_ratio_result=blink_ratio_result,
         )
 
     def _validate_participant(
@@ -432,20 +424,6 @@ class ParticipantAnalysisPipeline:
             )
 
         if rejection.inconclusive_required or missing_data:
-            blink_check = evaluate_blink_countermeasure(
-                blink_result,
-                config=self.config,
-            )
-
-            decision = blink_check.recognition_decision
-
-            if (
-                rejection.inconclusive_required
-                or blink_check.status
-                is BlinkCountermeasureStatus.NOT_TRIGGERED
-            ):
-                decision = RecognitionDecision.INCONCLUSIVE
-
             checks = {
                 "recording_quality_check": CheckResult(
                     passed=quality_passed,
@@ -468,13 +446,12 @@ class ParticipantAnalysisPipeline:
                 )
 
             recognition = RecognitionResult(
-                result=decision,
+                result=RecognitionDecision.INCONCLUSIVE,
                 checks_dict=checks,
                 investigation_required=False,
                 recognition_rate=None,
                 total_rounds=None,
                 threshold=None,
-                blink_countermeasure_result=blink_check,
             )
 
         else:
@@ -485,7 +462,6 @@ class ParticipantAnalysisPipeline:
                 target_amplitudes=target,
                 recording_quality=quality_passed,
                 participant_id=participant_id,
-                blink_ratio_result=blink_result,
             )
 
         return ParticipantAnalysisResult(

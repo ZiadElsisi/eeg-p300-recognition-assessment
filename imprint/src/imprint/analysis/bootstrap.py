@@ -81,7 +81,7 @@ def bootstrap(
         replace_decision = False
     else:
         raise ValueError(
-            "bootstrap requires the supported resampling method 'without_replacement'"
+            "bootstrap requires the supported resampling method 'without_replacement (For Now) '"
         )
 
     first_values = _validate_amplitudes(first_amplitudes, first_group_name)

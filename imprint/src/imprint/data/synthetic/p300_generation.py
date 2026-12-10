@@ -92,40 +92,44 @@ def generate_p300_component(
     The caller supplies the RNG so this component uses its own reproducible
     stream, independent of background EEG generation.
     """
-    if isinstance(n_samples, bool) or not isinstance(n_samples, Integral) or n_samples < 1:
-        raise ValueError("n_samples must be a positive integer")
-    if isinstance(sampling_rate_hz, bool) or not isinstance(sampling_rate_hz, Real) or not math.isfinite(float(sampling_rate_hz)) or sampling_rate_hz <= 0:
-        raise ValueError("sampling_rate_hz must be a positive finite number")
-    if not isinstance(settings, SyntheticP300Settings):
-        raise TypeError("settings must be SyntheticP300Settings")
-    if not isinstance(profile, P300ResponseProfile):
-        raise TypeError("profile must be P300ResponseProfile")
-    if not isinstance(rng, np.random.Generator):
-        raise TypeError("rng must be a numpy.random.Generator")
-    if not isinstance(channels, tuple) or any(not isinstance(channel, ChannelInfo) for channel in channels):
-        raise TypeError("channels must be a tuple of ChannelInfo values")
-    # Map gains by channel name rather than tuple position so reordering the
-    # channel metadata cannot move the modeled P300 topography.
-    channel_names = tuple(channel.name for channel in channels)
-    if len(set(channel_names)) != len(channel_names):
-        raise ValueError("channel names must be unique")
-    channel_lookup = {name: index for index, name in enumerate(channel_names)}
-    if primary_channel not in channel_lookup:
-        raise ValueError(f"required P300 channel {primary_channel!r} is missing")
-    if channels[channel_lookup[primary_channel]].role is not ChannelRole.BRAIN:
-        raise ValueError("primary P300 channel must have the brain role")
-    gains = dict(settings.channel_gains)
-    for channel in channels:
-        if channel.role is ChannelRole.EYE and channel.name in gains and gains[channel.name] != 0:
-            raise ValueError("eye channels must not receive synthetic neural P300 gain")
-        if channel.role is ChannelRole.BRAIN and channel.name not in gains:
-            raise ValueError(f"missing synthetic P300 gain for brain channel {channel.name!r}")
-    if not isinstance(events, tuple) or any(not isinstance(event, StimulusEvent) for event in events):
-        raise TypeError("events must be a tuple of StimulusEvent values")
-    for event in events:
-        if event.sample_index >= n_samples:
-            raise ValueError(f"event sample_index {event.sample_index} is outside recording bounds [0, {n_samples - 1}]")
+    def _ValidateInputs ():  ## Function Responsible For Doing Al necessary Checks and Encapulate it
+        if isinstance(n_samples, bool) or not isinstance(n_samples, Integral) or n_samples < 1:
+            raise ValueError("n_samples must be a positive integer")
+        if isinstance(sampling_rate_hz, bool) or not isinstance(sampling_rate_hz, Real) or not math.isfinite(float(sampling_rate_hz)) or sampling_rate_hz <= 0:
+            raise ValueError("sampling_rate_hz must be a positive finite number")
+        if not isinstance(settings, SyntheticP300Settings):
+            raise TypeError("settings must be SyntheticP300Settings")
+        if not isinstance(profile, P300ResponseProfile):
+            raise TypeError("profile must be P300ResponseProfile")
+        if not isinstance(rng, np.random.Generator):
+            raise TypeError("rng must be a numpy.random.Generator")
+        if not isinstance(channels, tuple) or any(not isinstance(channel, ChannelInfo) for channel in channels):
+            raise TypeError("channels must be a tuple of ChannelInfo values")
+        # Map gains by channel name rather than tuple position so reordering the
+        # channel metadata cannot move the modeled P300 topography.
+        channel_names = tuple(channel.name for channel in channels)
+        if len(set(channel_names)) != len(channel_names):
+            raise ValueError("channel names must be unique")
+        channel_lookup = {name: index for index, name in enumerate(channel_names)}
+        if primary_channel not in channel_lookup:
+            raise ValueError(f"required P300 channel {primary_channel!r} is missing")
+        if channels[channel_lookup[primary_channel]].role is not ChannelRole.BRAIN:
+            raise ValueError("primary P300 channel must have the brain role")
+        gains = dict(settings.channel_gains)
+        for channel in channels:
+            if channel.role is ChannelRole.EYE and channel.name in gains and gains[channel.name] != 0:
+                raise ValueError("eye channels must not receive synthetic neural P300 gain")
+            if channel.role is ChannelRole.BRAIN and channel.name not in gains:
+                raise ValueError(f"missing synthetic P300 gain for brain channel {channel.name!r}")
+        if not isinstance(events, tuple) or any(not isinstance(event, StimulusEvent) for event in events):
+            raise TypeError("events must be a tuple of StimulusEvent values")
+        for event in events:
+            if event.sample_index >= n_samples:
+                raise ValueError(f"event sample_index {event.sample_index} is outside recording bounds [0, {n_samples - 1}]")
 
+    _ValidateInputs()
+
+    gains = dict(settings.channel_gains)
     output = np.zeros((len(channels), int(n_samples)), dtype=np.float64)
     if not events:
         return output
