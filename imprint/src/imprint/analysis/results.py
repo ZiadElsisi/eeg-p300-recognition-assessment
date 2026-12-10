@@ -12,12 +12,25 @@ if TYPE_CHECKING:
     from imprint.analysis.blink_countermeasure import (
         BlinkCountermeasureResult,
     )
+    from imprint.analysis.reaction_time import (
+        InitialReactionTimeDifferenceResult,
+        ReactionTimeAnomalyResult,
+    )
 
 
 class RecognitionDecision(Enum):
     RECOGNISE = "recognise"
     NOT_RECOGNISE = "doesn't recognise"
     INCONCLUSIVE = "inconclusive"
+
+
+class CheckStatus(str, Enum):
+    """Distinguish evaluated checks from checks that lacked usable data."""
+
+    PASSED = "passed"
+    DETECTED = "detected"
+    INSUFFICIENT_DATA = "insufficient_data"
+    CONFIGURATION_UNRESOLVED = "configuration_unresolved"
 
 
 @dataclass(frozen=True)
@@ -68,6 +81,8 @@ class RecognitionResult:
     total_rounds: int | None
     threshold: float | None
     blink_countermeasure_result: BlinkCountermeasureResult | None = None
+    reaction_time_anomaly_result: ReactionTimeAnomalyResult | None = None
+    initial_reaction_time_difference_result: InitialReactionTimeDifferenceResult | None = None
 
 
 @dataclass(frozen=True)
