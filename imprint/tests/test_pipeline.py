@@ -1110,6 +1110,22 @@ def test_pipeline_blink_detection_without_montage():
 
     assert result.probe_minus_irrelevance_difference is None
 
+
+def test_pipeline_blink_detection_uses_source_montage_with_default_config():
+    _, original = _make_eog_recordings()
+    recording = Recording(
+        data=original.data,
+        sampling_rate_hz=original.sampling_rate_hz,
+        channels=original.channels,
+        events=original.events,
+        metadata={"signal": {"eog_blink_channel_names": ("EOG",)}},
+    )
+
+    result = ParticipantAnalysisPipeline(load_config()).run_blink_detection(recording)
+
+    assert result.for_category(EventLabel.PROBE).blink_positive_epochs == 1
+    assert result.for_category(EventLabel.IRRELEVANCE).blink_negative_epochs == 1
+
 def _make_analysis_recording(case="positive"):
     sampling_rate = 250.0
 

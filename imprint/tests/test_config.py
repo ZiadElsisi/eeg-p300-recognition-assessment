@@ -32,6 +32,8 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.bootstrap.minimum_probe_epochs == 10
     assert config.bootstrap.recognition_threshold == pytest.approx(0.90)
     assert config.blink_correction.blink_ratio_difference_threshold == pytest.approx(0.10)
+    assert config.blink_correction.fisher_significance_level == pytest.approx(0.05)
+    assert config.blink_correction.fisher_test_alternative == "greater"
     assert config.blink_correction.eog_blink_channel_names is None
     assert config.blink_correction.eog_blink_peak_to_peak_threshold_uv == pytest.approx(100.0)
     assert config.blink_correction.eog_blink_window_duration_ms == pytest.approx(100.0)
@@ -61,8 +63,6 @@ def test_undecided_values_remain_unset():
     assert config.signal.eye_device_inputs is None
     assert config.filtering.filter_order is None
     assert config.bootstrap.resampling_method == "without_replacement"
-    assert config.blink_correction.fisher_significance_level is None
-    assert config.blink_correction.fisher_test_alternative is None
 
 
 def test_nested_overrides_change_effective_settings_and_generator_behavior():

@@ -14,6 +14,8 @@ from imprint.analysis.results import RecognitionDecision
 from imprint.config.settings import ImprintConfig
 from imprint.core import EventLabel
 
+_MINIMUM_ELIGIBLE_TRIALS = 5  # Provisional until the protocol owner approves a minimum.
+
 
 class BlinkCountermeasureStatus(str, Enum):
     """Evaluation state; unresolved states do not fabricate recognition decisions."""
@@ -134,8 +136,8 @@ def evaluate_blink_countermeasure(
         not counts_valid
         or not proportions_numeric
         or not proportions_consistent
-        or probe.eligible_epochs == 0
-        or irrelevance.eligible_epochs == 0
+        or probe.eligible_epochs < _MINIMUM_ELIGIBLE_TRIALS
+        or irrelevance.eligible_epochs < _MINIMUM_ELIGIBLE_TRIALS
         or probe.blink_proportion is None
         or irrelevance.blink_proportion is None
         or difference is None
@@ -151,7 +153,10 @@ def evaluate_blink_countermeasure(
             fisher_alternative=correction.fisher_test_alternative,
             difference_exceeds_threshold=None,
             fisher_significant=None,
-            reason="Probe and Irrelevance must each have valid eligible blink classifications.",
+            reason=(
+                "Probe and Irrelevance must each have at least "
+                f"{_MINIMUM_ELIGIBLE_TRIALS} valid eligible blink classifications."
+            ),
         )
 
     table = (
