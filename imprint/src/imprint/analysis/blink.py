@@ -1,7 +1,10 @@
 """EOG blink screening and separate within-category waveform adjustment."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -14,6 +17,9 @@ from imprint.processing.blink_detection import (
     BlinkStatus,
     detect_blink_epoch,
 )
+
+if TYPE_CHECKING:
+    from imprint.data.erp_core.source import ERPCoreStimulusEvent
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,169 @@ class BlinkRatioResult:
     def for_category(self, category: EventLabel) -> CategoryBlinkRatio:
         """Return the summary for one category, including Target separately."""
         return next(summary for summary in self.categories if summary.category is category)
+
+
+@dataclass(frozen=True)
+class ERPCoreEventBlinkResult:
+    """Task 23 result retaining one source-native ERP CORE event."""
+
+    event: ERPCoreStimulusEvent
+    status: BlinkStatus
+    maximum_peak_to_peak_uv: float | None
+    windows_evaluated: int
+    detection_interval_ms: float
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ERPCoreBlinkResult:
+    """Source-native Task 23 results without mapping into IMPRINT categories."""
+
+    event_results: tuple[ERPCoreEventBlinkResult, ...]
+    threshold_uv: float
+
+    @property
+    def blink_positive_epochs(self) -> int:
+        return sum(result.status is BlinkStatus.POSITIVE for result in self.event_results)
+
+    @property
+    def blink_negative_epochs(self) -> int:
+        return sum(result.status is BlinkStatus.NEGATIVE for result in self.event_results)
+
+    @property
+    def unusable_epochs(self) -> int:
+        return sum(result.status is BlinkStatus.UNUSABLE for result in self.event_results)
+
+    @property
+    def windows_evaluated(self) -> int:
+        return sum(result.windows_evaluated for result in self.event_results)
+
+
+def detect_erp_core_event_locked_blinks(
+    recording: Recording,
+    events: tuple[ERPCoreStimulusEvent, ...],
+    *,
+    config: ImprintConfig,
+) -> ERPCoreBlinkResult:
+    """Run the existing PTP detector on source-native ERP CORE stimulus events.
+
+    ERP CORE event durations are retained in their source metadata and define
+    this adapter's stimulus-presentation interval. The shared IMPRINT
+    ``session.picture_duration_ms`` remains unchanged for ordinary recordings.
+    """
+    if not isinstance(recording, Recording) or not isinstance(config, ImprintConfig):
+        raise TypeError("Expected Recording and validated ImprintConfig")
+    if not config.blink_correction.use_eye_channels:
+        raise ValueError("EOG blink detection is disabled")
+    from imprint.data.erp_core.source import ERPCoreStimulusEvent
+
+    if not events or any(not isinstance(event, ERPCoreStimulusEvent) for event in events):
+        raise ValueError("events must contain ERP CORE stimulus events")
+    if len({event.trial_id for event in events}) != len(events):
+        raise ValueError("Duplicate ERP CORE trial identity")
+    if len({event.sample_index for event in events}) != len(events):
+        raise ValueError("Duplicate ERP CORE event sample")
+    if any(right.sample_index <= left.sample_index for left, right in zip(events, events[1:])):
+        raise ValueError("ERP CORE stimulus events must be in chronological order")
+    source_metadata = recording.metadata.get("source")
+    if (
+        not isinstance(source_metadata, Mapping)
+        or source_metadata.get("adapter") != "ERPCoreSource"
+        or source_metadata.get("task") != "P3"
+    ):
+        raise ValueError("recording must be an ERP CORE P3 Recording")
+    participant_id = source_metadata.get("participant_id")
+    if any(event.participant_id != participant_id for event in events):
+        raise ValueError("ERP CORE events do not match the Recording participant")
+
+    channel_names = _resolve_eog_blink_channel_names(recording, config)
+    if channel_names is None:
+        raise ValueError("ERP CORE blink montage is not configured")
+    channel_indices = []
+    for name in channel_names:
+        try:
+            channel_indices.append(recording.channel_names.index(name))
+        except ValueError as exc:
+            raise ValueError(f"Configured blink EOG channel {name!r} is missing from the recording") from exc
+    for index in channel_indices:
+        channel = recording.channels[index]
+        if channel.unit is not None and channel.unit != recording.signal_unit:
+            raise ValueError(
+                f"Configured blink EOG channel {channel.name!r} declares unit {channel.unit!r}, "
+                f"expected {recording.signal_unit!r}"
+            )
+    if recording.channels[channel_indices[0]].role is not ChannelRole.EYE:
+        raise ValueError("The first configured blink EOG channel must have EYE role")
+    if len(channel_indices) == 2 and recording.channels[channel_indices[1]].role is ChannelRole.OTHER:
+        raise ValueError("The negative bipolar input must have EYE or BRAIN role")
+
+    sampling_rate_hz = recording.sampling_rate_hz
+    settings = config.blink_correction
+    event_results = []
+    for event in events:
+        if abs(event.onset_time_s - event.sample_index / sampling_rate_hz) > 0.5 / sampling_rate_hz:
+            raise ValueError(f"ERP CORE event {event.trial_id!r} onset and sample index disagree")
+        metadata = dict(event.metadata)
+        try:
+            duration_ms = float(metadata["duration"]) * 1000.0
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"ERP CORE event {event.trial_id!r} has no numeric source duration") from exc
+        if not np.isfinite(duration_ms) or duration_ms <= 0:
+            raise ValueError(f"ERP CORE event {event.trial_id!r} has an invalid source duration")
+
+        start = event.sample_index
+        sample_count = int(round(duration_ms * sampling_rate_hz / 1000.0))
+        end = start + sample_count
+        if start < 0 or end > recording.n_samples:
+            detected = BlinkEpochDetection(
+                BlinkStatus.UNUSABLE, None, 0, "stimulus interval exceeds recording bounds"
+            )
+        else:
+            trial = recording.data[:, start:end]
+            signal = trial[channel_indices[0]]
+            if len(channel_indices) == 2:
+                signal = signal - trial[channel_indices[1]]
+            detected = detect_blink_epoch(
+                signal,
+                sampling_rate_hz=sampling_rate_hz,
+                epoch_start_ms=0.0,
+                test_start_ms=0.0,
+                test_end_ms=duration_ms,
+                window_duration_ms=settings.eog_blink_window_duration_ms,
+                window_step_ms=settings.eog_blink_window_step_ms,
+                threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
+            )
+        event_results.append(ERPCoreEventBlinkResult(
+            event=event,
+            status=detected.status,
+            maximum_peak_to_peak_uv=detected.maximum_peak_to_peak_uv,
+            windows_evaluated=detected.windows_evaluated,
+            detection_interval_ms=duration_ms,
+            reason=detected.reason,
+        ))
+    return ERPCoreBlinkResult(tuple(event_results), settings.eog_blink_peak_to_peak_threshold_uv)
+
+
+def _resolve_eog_blink_channel_names(
+    recording: Recording, config: ImprintConfig
+) -> tuple[str, ...] | None:
+    """Use an explicit config montage, then the recording source's montage."""
+    channel_names = config.blink_correction.eog_blink_channel_names
+    if channel_names is not None:
+        return channel_names
+    signal_metadata = recording.metadata.get("signal")
+    if not isinstance(signal_metadata, Mapping):
+        return None
+    channel_names = signal_metadata.get("eog_blink_channel_names")
+    if channel_names is None:
+        return None
+    if (
+        not isinstance(channel_names, tuple)
+        or len(channel_names) not in (1, 2)
+        or any(not isinstance(name, str) or not name for name in channel_names)
+    ):
+        raise ValueError("Recording signal.eog_blink_channel_names must be one or two channel names")
+    return channel_names
 
 
 def summarize_blink_classifications(
@@ -174,9 +343,11 @@ def detect_event_locked_blinks(recording: Recording, *, config: ImprintConfig) -
         raise ValueError("EOG blink detection is disabled")
     if not recording.events:
         raise ValueError("Recording contains no stimulus events")
-    channel_names = config.blink_correction.eog_blink_channel_names
+    channel_names = _resolve_eog_blink_channel_names(recording, config)
     if channel_names is None:
-        raise ValueError("Configure blink_correction.eog_blink_channel_names after confirming the EOG montage")
+        raise ValueError(
+            "Configure blink_correction.eog_blink_channel_names or provide the source montage in Recording metadata"
+        )
     indices = []
     for name in channel_names:
         try:
@@ -184,6 +355,15 @@ def detect_event_locked_blinks(recording: Recording, *, config: ImprintConfig) -
         except ValueError as exc:
             raise ValueError(f"Configured blink EOG channel {name!r} is missing from the recording") from exc
         indices.append(index)
+    for index in indices:
+        channel = recording.channels[index]
+        # Recording data is canonically in volts; an omitted per-channel unit
+        # inherits that contract. Explicit channel metadata must still agree.
+        if channel.unit is not None and channel.unit != recording.signal_unit:
+            raise ValueError(
+                f"Configured blink EOG channel {channel.name!r} declares unit {channel.unit!r}, "
+                f"expected {recording.signal_unit!r}"
+            )
     if recording.channels[indices[0]].role is not ChannelRole.EYE:
         raise ValueError("The first configured blink EOG channel must have EYE role")
     if len(indices) == 2 and recording.channels[indices[1]].role is ChannelRole.OTHER:

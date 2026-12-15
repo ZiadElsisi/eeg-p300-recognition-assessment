@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import hashlib
+from typing import TYPE_CHECKING
 from ..config.settings import ImprintConfig
 from ..core.recording import Recording
 from ..processing.filtering import EEGFilter
@@ -22,22 +23,25 @@ from .blink import (
     BlinkRatioResult,
     CategoryBlinkRatio,
     EventBlinkResult,
+    ERPCoreBlinkResult,
+    _resolve_eog_blink_channel_names,
+    detect_erp_core_event_locked_blinks,
     detect_event_locked_blinks,
 )
 from ..processing.blink_detection import BlinkStatus
-from .results import (
-    BootstrapResult,
-    CheckResult,
-    RecognitionResult,
-)
 from .recognition import (
     evaluate_attention,
     calculate_recognition_decision,
 )
 from .results import (
+    CheckResult,
     ParticipantAnalysisResult,
     RecognitionDecision,
+    RecognitionResult,
 )
+
+if TYPE_CHECKING:
+    from imprint.data.erp_core.source import ERPCoreStimulusEvent
 
 class ParticipantAnalysisPipeline:
     """Coordinate processing and analysis for one recording."""
@@ -85,7 +89,7 @@ class ParticipantAnalysisPipeline:
             )
 
         settings = self.config.blink_correction
-        channel_names = settings.eog_blink_channel_names
+        channel_names = _resolve_eog_blink_channel_names(recording, self.config)
 
         reason = None
 
@@ -143,6 +147,20 @@ class ParticipantAnalysisPipeline:
             absolute_probe_irrelevance_difference=None,
             threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
             ratio_difference_threshold=settings.blink_ratio_difference_threshold,
+        )
+
+    def run_erp_core_blink_detection(
+        self,
+        recording: Recording,
+        events: tuple[ERPCoreStimulusEvent, ...],
+    ) -> ERPCoreBlinkResult:
+        """Run Task 23 on ERP CORE source events without CIT label mapping."""
+        if not isinstance(recording, Recording):
+            raise TypeError("recording must be a Recording instance")
+        return detect_erp_core_event_locked_blinks(
+            recording,
+            events,
+            config=self.config,
         )
 
     def apply_eog_regression(

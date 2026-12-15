@@ -1,7 +1,6 @@
 import numpy as np
 import pytest
 
-from imprint.analysis.blink import BlinkRatioResult, CategoryBlinkRatio
 from imprint.analysis.bootstrap import bootstrap as task18_bootstrap
 from imprint.analysis.data_preparation import data_preparation
 from imprint.analysis.p300 import P300Measurement, P300MeasurementSet
@@ -41,28 +40,6 @@ def _measurement(stimulus_id, category, amplitude, trial_id):
         window_end_s=0.6,
         sample_count=30,
         p300_amplitude_v=amplitude,
-    )
-
-
-def _blink_result():
-    categories = tuple(
-        CategoryBlinkRatio(
-            category=category,
-            blink_positive_epochs=0,
-            blink_negative_epochs=10,
-            unusable_epochs=0,
-            eligible_epochs=10,
-            blink_proportion=0.0,
-        )
-        for category in (EventLabel.PROBE, EventLabel.IRRELEVANCE, EventLabel.TARGET)
-    )
-    return BlinkRatioResult(
-        event_results=(),
-        categories=categories,
-        probe_minus_irrelevance_difference=0.0,
-        absolute_probe_irrelevance_difference=0.0,
-        threshold_uv=100.0,
-        ratio_difference_threshold=0.10,
     )
 
 
@@ -202,6 +179,23 @@ def test_empty_or_insufficient_groups_fail_without_bootstrapping(monkeypatch, gr
     assert result.reason
 
 
+@pytest.mark.parametrize("groups", [None, [], {"": [1.0], "item-b": [2.0]}])
+def test_invalid_group_container_or_item_id_returns_insufficient_data(monkeypatch, groups):
+    monkeypatch.setattr(
+        "imprint.analysis.recognition.bootstrap",
+        lambda *args, **kwargs: pytest.fail("invalid group input must not be bootstrapped"),
+    )
+
+    result = evaluate_irrelevant_vs_irrelevant(
+        groups, config=_config(), rng=np.random.default_rng(18), seed=18
+    )
+
+    assert result.passed is False
+    assert result.status is CheckStatus.INSUFFICIENT_DATA
+    assert result.measured_value is None
+    assert result.reason
+
+
 @pytest.mark.parametrize(
     "bad_group",
     [
@@ -272,7 +266,6 @@ def test_irrelevance_check_is_reported_separately_from_main_recognition_rate():
         config=_config(),
         rng=np.random.default_rng(16),
         seed=16,
-        blink_ratio_result=_blink_result(),
     )
 
     irrelevance_check = result.checks_dict["irrelevance_vs_irrelevance_check"]
@@ -294,7 +287,6 @@ def test_insufficient_irrelevance_data_is_reported_without_detection_flag():
         config=_config(),
         rng=np.random.default_rng(17),
         seed=17,
-        blink_ratio_result=_blink_result(),
     )
 
     irrelevance_check = result.checks_dict["irrelevance_vs_irrelevance_check"]

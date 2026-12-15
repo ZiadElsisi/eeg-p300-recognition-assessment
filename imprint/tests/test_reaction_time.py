@@ -10,10 +10,10 @@ from imprint.analysis.reaction_time import (
     ReactionTimeLinkStatus,
     ReactionTimeTimingBasis,
     evaluate_reaction_time_anomalies,
+    evaluate_initial_reaction_time_difference,
     extract_event_linked_reaction_times,
 )
 from imprint.analysis.results import CheckStatus
-from imprint.analysis.recognition import evaluate_initial_reaction_time_difference
 from imprint.config import load_config
 from imprint.data.erp_core.reaction_time import parse_erp_core_p3_events
 from imprint.core import EventLabel
@@ -510,6 +510,7 @@ def test_initial_difference_requires_caller_identity_when_integrated_with_p300()
     result = evaluate_initial_reaction_time_difference(
         extraction,
         config=load_config(),
+        require_participant_identity=True,
     )
 
     assert result.check.status is CheckStatus.CONFIGURATION_UNRESOLVED

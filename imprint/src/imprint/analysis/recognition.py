@@ -7,7 +7,12 @@ from numbers import Integral
 import numpy as np
 
 from imprint.analysis.bootstrap import bootstrap, evaluate_bootstrap
-from imprint.analysis.results import CheckResult, RecognitionDecision, RecognitionResult
+from imprint.analysis.results import (
+    CheckResult,
+    CheckStatus,
+    RecognitionDecision,
+    RecognitionResult,
+)
 from imprint.config.settings import ImprintConfig
 
 
@@ -48,7 +53,7 @@ def calculate_recognition_decision(
         seed=seed,
     )
     checks_dict["irrelevance_vs_irrelevance_check"] = irrelevant_check
-    investigation_required = not irrelevant_check.passed
+    investigation_required = irrelevant_check.status is CheckStatus.DETECTED
 
     if not (
         probe_count_check.passed
@@ -151,16 +156,53 @@ def evaluate_irrelevant_vs_irrelevant(
     rng: np.random.Generator,
     seed: int,
 ) -> CheckResult:
-    if len(irrelevance_dict) < 2:
-        raise ValueError("At least two irrelevant photos are required.")
-
+    _validate_dependencies(config, rng, seed)
     deception_checks_threshold = (
         config.additional_deception_checks.deception_checks_threshold
     )
-    for key_1, value_1 in irrelevance_dict.items():
+
+    def insufficient_data(reason: str) -> CheckResult:
+        return CheckResult(
+            passed=False,
+            measured_value=None,
+            threshold=deception_checks_threshold,
+            reason=reason,
+            status=CheckStatus.INSUFFICIENT_DATA,
+        )
+
+    if not isinstance(irrelevance_dict, dict) or len(irrelevance_dict) < 2:
+        return insufficient_data("At least two irrelevant items with valid measurements are required.")
+
+    validated_groups: dict[str, list[float]] = {}
+    for item_id, values in irrelevance_dict.items():
+        if not isinstance(item_id, str) or not item_id.strip():
+            return insufficient_data("Irrelevant item IDs must be non-empty strings.")
+        try:
+            amplitudes = np.asarray(values)
+        except (TypeError, ValueError, OverflowError):
+            return insufficient_data(f"Measurements for {item_id!r} are not a valid numeric sequence.")
+        if (
+            amplitudes.ndim != 1
+            or amplitudes.size == 0
+            or not np.issubdtype(amplitudes.dtype, np.number)
+            or np.issubdtype(amplitudes.dtype, np.complexfloating)
+            or not np.all(np.isfinite(amplitudes))
+        ):
+            return insufficient_data(
+                f"Measurements for {item_id!r} must be a non-empty sequence of finite real numbers."
+            )
+        try:
+            normalized_amplitudes = amplitudes.astype(np.float64)
+        except (TypeError, ValueError, OverflowError):
+            return insufficient_data(f"Measurements for {item_id!r} cannot be represented as finite amplitudes.")
+        if not np.all(np.isfinite(normalized_amplitudes)):
+            return insufficient_data(f"Measurements for {item_id!r} cannot be represented as finite amplitudes.")
+        validated_groups[item_id] = normalized_amplitudes.tolist()
+
+    for key_1, value_1 in validated_groups.items():
         other_irrelevant_amplitudes = [
             amplitude
-            for key_2, value_2 in irrelevance_dict.items()
+            for key_2, value_2 in validated_groups.items()
             if key_2 != key_1
             for amplitude in value_2
         ]
@@ -183,6 +225,7 @@ def evaluate_irrelevant_vs_irrelevant(
                     f"the {key_1}'s response is higher than all other "
                     "irrelevant photos' responses."
                 ),
+                status=CheckStatus.DETECTED,
             )
 
     return CheckResult(
@@ -190,6 +233,7 @@ def evaluate_irrelevant_vs_irrelevant(
         measured_value=None,
         threshold=deception_checks_threshold,
         reason="all irrelevant photos responses are similar",
+        status=CheckStatus.PASSED,
     )
 
 

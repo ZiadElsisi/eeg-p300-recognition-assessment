@@ -1,6 +1,5 @@
 from dataclasses import replace
 
-import numpy as np
 import pytest
 from scipy.stats import fisher_exact
 
@@ -12,7 +11,6 @@ from imprint.analysis.blink_countermeasure import (
 from imprint.analysis.results import RecognitionDecision
 from imprint.config import load_config
 from imprint.core import EventLabel
-from imprint.analysis.recognition import calculate_recognition_decision
 
 
 def _summary(category, positive, negative, unusable=0):
@@ -107,6 +105,32 @@ def test_negative_difference_does_not_trigger_and_skips_fisher_test():
     assert result.fisher_pvalue is None
     assert result.fisher_significant is None
     assert result.status is BlinkCountermeasureStatus.NOT_TRIGGERED
+    assert fisher_exact(result.contingency_table, alternative="greater").pvalue == pytest.approx(1.0)
+
+
+def test_significant_fisher_result_does_not_trigger_when_difference_is_at_most_threshold():
+    table = ((550, 450), (500, 500))
+    assert fisher_exact(table, alternative="greater").pvalue < 0.05
+
+    result = evaluate_blink_countermeasure(
+        _blink_result((550, 450, 0), (500, 500, 0)), config=_config()
+    )
+
+    assert result.probe_minus_irrelevance_difference == pytest.approx(0.05)
+    assert result.difference_exceeds_threshold is False
+    assert result.fisher_pvalue is None
+    assert result.status is BlinkCountermeasureStatus.NOT_TRIGGERED
+
+
+def test_fewer_than_five_eligible_trials_is_insufficient_data():
+    result = evaluate_blink_countermeasure(
+        _blink_result((4, 0, 0), (8, 2, 0)), config=_config()
+    )
+
+    assert result.status is BlinkCountermeasureStatus.INSUFFICIENT_DATA
+    assert result.contingency_table is None
+    assert result.fisher_pvalue is None
+    assert "at least 5" in result.reason
 
 
 @pytest.mark.parametrize("alternative", ["greater", "less", "two-sided"])
@@ -163,7 +187,12 @@ def test_inconsistent_task23_proportion_and_raw_counts_are_rejected():
 def test_missing_alpha_is_explicit_and_never_creates_a_decision():
     result = evaluate_blink_countermeasure(
         _blink_result((20, 0, 0), (0, 20, 0)),
-        config=load_config(),
+        config=load_config(overrides={
+            "blink_correction": {
+                "fisher_significance_level": None,
+                "fisher_test_alternative": None,
+            }
+        }),
     )
 
     assert result.status is BlinkCountermeasureStatus.CONFIGURATION_UNRESOLVED
@@ -178,7 +207,10 @@ def test_missing_alpha_is_explicit_and_never_creates_a_decision():
 def test_missing_test_direction_is_explicit_and_never_runs_fisher():
     result = evaluate_blink_countermeasure(
         _blink_result((20, 0, 0), (0, 20, 0)),
-        config=load_config(overrides={"blink_correction": {"fisher_significance_level": 0.05}}),
+        config=load_config(overrides={"blink_correction": {
+            "fisher_significance_level": 0.05,
+            "fisher_test_alternative": None,
+        }}),
     )
 
     assert result.status is BlinkCountermeasureStatus.CONFIGURATION_UNRESOLVED
@@ -201,50 +233,34 @@ def test_probe_comparison_disabled_by_config_is_unresolved():
     assert result.recognition_decision is None
 
 
-def test_recognition_workflow_applies_task24_inconclusive_gate_before_p300_decision():
-    participant = calculate_recognition_decision(
-        [], [], {}, [], True,
-        config=_config(),
-        rng=np.random.default_rng(9),
-        seed=9,
-        blink_ratio_result=_blink_result((20, 0, 0), (0, 20, 0)),
+def test_task24_inconclusive_result_exposes_its_optional_recognition_decision():
+    result = evaluate_blink_countermeasure(
+        _blink_result((20, 0, 0), (0, 20, 0)), config=_config()
     )
 
-    assert participant.result is RecognitionDecision.INCONCLUSIVE
-    assert participant.recognition_rate is None
-    assert participant.blink_countermeasure_result is not None
-    assert participant.blink_countermeasure_result.status is BlinkCountermeasureStatus.INCONCLUSIVE
+    assert result.status is BlinkCountermeasureStatus.INCONCLUSIVE
+    assert result.recognition_decision is RecognitionDecision.INCONCLUSIVE
 
 
-def test_recognition_workflow_withholds_decision_for_unresolved_task24_policy():
-    participant = calculate_recognition_decision(
-        [], [], {}, [], True,
-        config=load_config(),
-        rng=np.random.default_rng(10),
-        seed=10,
-        blink_ratio_result=_blink_result((20, 0, 0), (0, 20, 0)),
+def test_task24_unresolved_policy_does_not_supply_a_recognition_decision():
+    result = evaluate_blink_countermeasure(
+        _blink_result((20, 0, 0), (0, 20, 0)),
+        config=load_config(overrides={
+            "blink_correction": {
+                "fisher_significance_level": None,
+                "fisher_test_alternative": None,
+            }
+        }),
     )
 
-    assert participant.result is None
-    assert participant.recognition_rate is None
-    assert participant.blink_countermeasure_result is not None
-    assert participant.blink_countermeasure_result.status is BlinkCountermeasureStatus.CONFIGURATION_UNRESOLVED
+    assert result.status is BlinkCountermeasureStatus.CONFIGURATION_UNRESOLVED
+    assert result.recognition_decision is None
 
 
-def test_not_triggered_blink_check_preserves_the_existing_p300_decision_path():
-    participant = calculate_recognition_decision(
-        [10e-6] * 10,
-        [0.0] * 10,
-        {"item-a": [0.0] * 5, "item-b": [0.0] * 5},
-        [10e-6] * 10,
-        True,
-        config=load_config(),
-        rng=np.random.default_rng(11),
-        seed=11,
-        blink_ratio_result=_blink_result((0, 10, 0), (0, 10, 0)),
+def test_task24_not_triggered_result_does_not_supply_a_recognition_decision():
+    result = evaluate_blink_countermeasure(
+        _blink_result((0, 10, 0), (0, 10, 0)), config=_config()
     )
 
-    assert participant.blink_countermeasure_result is not None
-    assert participant.blink_countermeasure_result.status is BlinkCountermeasureStatus.NOT_TRIGGERED
-    assert participant.recognition_rate is not None
-    assert participant.result is RecognitionDecision.RECOGNISE
+    assert result.status is BlinkCountermeasureStatus.NOT_TRIGGERED
+    assert result.recognition_decision is None
