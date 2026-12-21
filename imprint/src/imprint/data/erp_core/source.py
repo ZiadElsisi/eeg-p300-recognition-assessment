@@ -196,7 +196,11 @@ class ERPCoreSource(DataSource):
         return path
 
     def _validate_sidecar(self, sidecar: dict) -> None:
-        if float(sidecar.get("SamplingFrequency", -1)) != EXPECTED_SAMPLING_RATE_HZ:
+        try:
+            fs = float(sidecar.get("SamplingFrequency", -1))
+        except (TypeError, ValueError):
+            fs = None
+        if fs != EXPECTED_SAMPLING_RATE_HZ:
             raise DatasetMismatchError(
                 f"{self._participant_id}: sidecar SamplingFrequency "
                 f"{sidecar.get('SamplingFrequency')!r} != {EXPECTED_SAMPLING_RATE_HZ}"
@@ -248,8 +252,10 @@ class ERPCoreSource(DataSource):
             else:
                 raise UnsupportedEventCodeError(f"{self._participant_id}: events.tsv line {number}: undocumented event code {code!r}")
             pairs.append((code, index))
-        if any(b[0] < a[0] for a, b in zip(stimuli, stimuli[1:])):
+        stimulus_indices = [index for index, _ in stimuli]
+        if stimulus_indices != sorted(stimulus_indices):
             raise DatasetMismatchError(f"{self._participant_id}: stimulus events are not in chronological order")
+
         return pairs, stimuli, n_response
 
     def _check_against_set(self, pairs, raw: RawEEG) -> None:
