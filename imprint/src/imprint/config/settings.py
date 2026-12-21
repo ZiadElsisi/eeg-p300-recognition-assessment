@@ -220,8 +220,10 @@ class BootstrapSettings:
         if self.resampling_method is not None:
             if not isinstance(self.resampling_method, str) or not self.resampling_method.strip():
                 raise ValueError("bootstrap.resampling_method must be a non-empty string when specified")
-            if self.resampling_method != "without_replacement":
-                raise ValueError("bootstrap.resampling_method must be 'without_replacement'")
+            if self.resampling_method not in {"without_replacement", "with_replacement"}:
+                raise ValueError(
+                    "bootstrap.resampling_method must be 'without_replacement' or 'with_replacement'"
+                )
 
 
 @dataclass(frozen=True)

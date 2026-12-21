@@ -56,10 +56,9 @@ def bootstrap(
     # Validate second amplitudes
     # Choose the smaller input count so both groups use the same n each round.
     # Use the caller's injected random generator
-    # preform the Rounds:
+    # Perform the rounds:
     # FOR round_number FROM 1 TO config.bootstrap.iterations:
-    # 1. Select n first_group amplitudes WITHOUT replacement
-    # 2. Select n second_group amplitudes WITHOUT replacement
+    # 1. Select n values from each group using the configured replacement policy
     # 3. Calculate first mean
     # 4. Calculate second mean
     # 5. Calculate difference
@@ -79,9 +78,11 @@ def bootstrap(
     resampling_method = config.bootstrap.resampling_method
     if resampling_method == "without_replacement":
         replace_decision = False
+    elif resampling_method == "with_replacement":
+        replace_decision = True
     else:
         raise ValueError(
-            "bootstrap requires the supported resampling method 'without_replacement (For Now) '"
+            "bootstrap.resampling_method must be 'without_replacement' or 'with_replacement'"
         )
 
     first_values = _validate_amplitudes(first_amplitudes, first_group_name)

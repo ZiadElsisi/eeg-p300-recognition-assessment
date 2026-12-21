@@ -69,7 +69,7 @@ def generate_components(
     }
 
 
-def generate_recording(
+def generate_recording_data(
     cfg: ConfigInput | None = None,
     *,
     seed: int | None = None,
