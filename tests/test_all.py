@@ -124,88 +124,131 @@ def test_ut06_synthetic_no_p300_control_has_no_target_window_effect():
     assert abs(target - nontarget) < 1.0
 
 
-def test_ut07_fixed_seed_reproduces_grouped_splits_and_fold_metrics():
-    import pandas as pd
-    from src.evaluation.subject_dependent_5fold import (
-        assert_no_group_overlap,
-        evaluate_fold,
-        make_grouped_splits,
-        trial_ids_to_block_ids,
-    )
+def test_ut07_fixed_seed_reproduces_grouped_splits_and_fold_metrics(tmp_path):
+    from scipy.io import savemat
+    from src.evaluation.subject_dependent_5fold import assert_no_group_overlap
+    from src.models.LDA_pipeline import EEGClassifier, EvaluationReporter
+    from src.validation.epoch_splitting import EpochManager, get_block_ids
+
+    # 35 trials of four epochs each, in the layout the splitter reads from a MAT file.
+    trial_starts = np.arange(35) * 100
+    mat_path = tmp_path / "A01.mat"
+    savemat(mat_path, {"data": {"trial": trial_starts + 1}})  # MATLAB is one-based
 
     rng = np.random.default_rng(23)
-    trial_ids = np.repeat(np.arange(35), 4)
-    groups = trial_ids_to_block_ids(trial_ids, n_trial_boundaries=35)
     labels = np.tile([2, 1, 1, 1], 35)
     features = rng.normal(size=(len(labels), 8))
     features[labels == 2, 0] += 1.5
-    features = pd.DataFrame(features)
 
-    first_splits = make_grouped_splits(labels, groups, seed=42)
-    second_splits = make_grouped_splits(labels, groups, seed=42)
+    class Epochs:
+        def __init__(self, samples, codes, values):
+            self.events = np.column_stack([samples, np.zeros_like(samples), codes])
+            self.values = values
+
+        def __len__(self):
+            return len(self.events)
+
+        def __getitem__(self, index):
+            return Epochs(self.events[index, 0], self.events[index, 2], self.values[index])
+
+    class KeepAll:
+        def fit(self, epochs):
+            return self
+
+        def transform(self, epochs):
+            return epochs, None
+
+    class UseValues:
+        def fit_transform(self, epochs):
+            return epochs.values
+
+        def transform(self, epochs):
+            return epochs.values
+
+    samples = np.repeat(trial_starts, 4) + np.tile([10, 20, 30, 40], 35)
+    epochs = Epochs(samples, labels, features)
+    groups = get_block_ids(mat_path, epochs)
+    reporter = EvaluationReporter(tmp_path, tmp_path)
+
+    def run_folds():
+        splits = EpochManager().make_cv_splits(epochs, labels, mat_path, seed=42)
+        metrics = []
+        for train_idx, test_idx in splits:
+            assert_no_group_overlap(groups, train_idx, test_idx)
+            model = EEGClassifier(
+                feature_extractor=UseValues(), artifact_rejection=KeepAll()
+            ).fit(epochs[train_idx])
+            probabilities = model.predict_proba(epochs[test_idx])
+            predictions = np.where(probabilities >= 0.5, 2, 1)
+            metrics.append(
+                reporter.evaluate(labels[test_idx], predictions, probabilities)[0]
+            )
+        return splits, metrics
+
+    first_splits, first_metrics = run_folds()
+    second_splits, second_metrics = run_folds()
+
     assert len(first_splits) == 5
-
-    first_metrics = []
-    second_metrics = []
     for (train_a, test_a), (train_b, test_b) in zip(first_splits, second_splits):
         np.testing.assert_array_equal(train_a, train_b)
         np.testing.assert_array_equal(test_a, test_b)
-        assert_no_group_overlap(groups, train_a, test_a)
-        first_metrics.append(evaluate_fold(features, labels, train_a, test_a)[0])
-        second_metrics.append(evaluate_fold(features, labels, train_b, test_b)[0])
     assert first_metrics == second_metrics
 
 
-def test_ut08_loso_excludes_held_out_subject_and_reports_imbalance_metrics():
+def test_ut08_loso_excludes_held_out_subject_and_reports_imbalance_metrics(monkeypatch):
     from src.evaluation import loso
     import pytest
 
     subjects = np.repeat([1, 2, 3], 8)
-    X = np.column_stack([
-        subjects.astype(float),
-        np.arange(len(subjects), dtype=float),
-    ])
-    y = np.tile([1, 1, 2, 2], 6)
+    labels = np.tile([1, 1, 2, 2], 6)
+
+    class Epochs:
+        def __init__(self, subject_ids, codes):
+            self.subject_ids = subject_ids
+            self.events = np.column_stack([subject_ids, subject_ids, codes])
+
+        def __getitem__(self, index):
+            return Epochs(self.subject_ids[index], self.events[index, 2])
 
     class FitSpy:
-        classes_ = np.array([1, 2])
-        fitted_subject_sets = []
-        predicted_subject_sets = []
+        def __init__(self):
+            self.fitted_subject_sets = []
+            self.predicted_subject_sets = []
 
-        def fit(self, features, labels):
-            type(self).fitted_subject_sets.append(set(features[:, 0].astype(int)))
+        def fit(self, epochs):
+            self.fitted_subject_sets.append(set(epochs.subject_ids.tolist()))
             return self
 
-        def predict(self, features):
-            type(self).predicted_subject_sets.append(
-                set(features[:, 0].astype(int))
-            )
-            return np.ones(len(features), dtype=int)
+        def predict_proba(self, epochs):
+            self.predicted_subject_sets.append(set(epochs.subject_ids.tolist()))
+            self.last = epochs
+            return np.full(len(epochs.subject_ids), 0.5)
 
-        def predict_proba(self, features):
-            return np.tile([0.5, 0.5], (len(features), 1))
+        def get_last_transformed_epochs(self):
+            return self.last
 
-    FitSpy.fitted_subject_sets = []
-    FitSpy.predicted_subject_sets = []
-    results = loso.run_loso(X, y, subjects, model_factory=FitSpy)
+    runner = loso.LeaveOneOut()
+    runner.model = spy = FitSpy()
+    monkeypatch.setattr(
+        runner, "load_all_subjects", lambda: (Epochs(subjects, labels), subjects)
+    )
+    monkeypatch.setattr(runner, "save_loso_results", lambda: None)  # keep real results
+    runner.run()
+    results = runner.folds_results
 
     assert len(results) == 3
-    assert {"roc_auc", "pr_auc", "balanced_accuracy"}.issubset(results.columns)
-    assert len(FitSpy.fitted_subject_sets) == 3  # one fit per fold; no tuning fit
-    assert len(FitSpy.predicted_subject_sets) == 3
-    for held_out, train_seen, test_seen in zip(
-        results["held_out_subject"],
-        FitSpy.fitted_subject_sets,
-        FitSpy.predicted_subject_sets,
+    assert all({"roc_auc", "pr_auc", "balanced_accuracy"} <= row.keys() for row in results)
+    assert len(spy.fitted_subject_sets) == 3  # one fit per fold; no tuning fit
+    assert len(spy.predicted_subject_sets) == 3
+    for row, train_seen, test_seen in zip(
+        results, spy.fitted_subject_sets, spy.predicted_subject_sets
     ):
-        assert int(held_out) not in train_seen
-        assert train_seen == set(subjects) - {int(held_out)}
-        assert test_seen == {int(held_out)}
+        held_out = row["held_out_subject"]
+        assert train_seen == set(subjects.tolist()) - {held_out}
+        assert test_seen == {held_out}
 
-    fold = loso.make_loso_folds(subjects)[0]
+    fold = runner.make_loso_folds(subjects)[0]
     leaking_fold = dict(fold)
-    leaking_fold["train_idx"] = np.append(
-        fold["train_idx"], fold["test_idx"][0]
-    )
+    leaking_fold["train_idx"] = np.append(fold["train_idx"], fold["test_idx"][0])
     with pytest.raises(loso.LeakageError):
-        loso.assert_fold_integrity(leaking_fold, subjects)
+        runner.assert_fold_integrity(leaking_fold, subjects)
