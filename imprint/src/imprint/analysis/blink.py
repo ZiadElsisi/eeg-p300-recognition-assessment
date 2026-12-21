@@ -1,5 +1,9 @@
-"""EOG blink screening and separate within-category waveform adjustment."""
+"""EOG blink screening and separate within-category waveform adjustment.
 
+A trial counts as a blink when its EOG (eye-electrode) signal swings by more than a configured
+threshold (peak-to-peak) inside a sliding window. Blink rates are then compared between the
+Probe and Irrelevance categories.
+"""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -12,11 +16,7 @@ from numpy.typing import ArrayLike
 from imprint.config import ImprintConfig
 from imprint.core import ChannelRole, EventLabel, Recording, StimulusEvent
 from imprint.processing.epoching import EEGEpoching
-from imprint.processing.blink_detection import (
-    BlinkEpochDetection,
-    BlinkStatus,
-    detect_blink_epoch,
-)
+from imprint.processing.blink_detection import BlinkEpochDetection, BlinkStatus, detect_blink_epoch
 
 if TYPE_CHECKING:
     from imprint.data.erp_core.source import ERPCoreStimulusEvent
@@ -29,13 +29,11 @@ class CategoryActivity:
     `mean` is the category mean before subtraction. An absent category has
     zero rows and no mean.
     """
-
     category: EventLabel
     events: tuple[StimulusEvent, ...]
     mean: np.ndarray | None
     activity: np.ndarray
     average_subtracted: bool
-
 
 @dataclass(frozen=True)
 class EventBlinkResult:
@@ -47,7 +45,6 @@ class EventBlinkResult:
     windows_evaluated: int
     reason: str | None = None
 
-
 @dataclass(frozen=True)
 class CategoryBlinkRatio:
     """Counts and eligible-trial proportion for one CIT category."""
@@ -58,7 +55,6 @@ class CategoryBlinkRatio:
     unusable_epochs: int
     eligible_epochs: int
     blink_proportion: float | None
-
 
 @dataclass(frozen=True)
 class BlinkRatioResult:
@@ -87,7 +83,6 @@ class ERPCoreEventBlinkResult:
     detection_interval_ms: float
     reason: str | None = None
 
-
 @dataclass(frozen=True)
 class ERPCoreBlinkResult:
     """Source-native Task 23 results without mapping into IMPRINT categories."""
@@ -111,7 +106,6 @@ class ERPCoreBlinkResult:
     def windows_evaluated(self) -> int:
         return sum(result.windows_evaluated for result in self.event_results)
 
-
 def detect_erp_core_event_locked_blinks(
     recording: Recording,
     events: tuple[ERPCoreStimulusEvent, ...],
@@ -128,6 +122,76 @@ def detect_erp_core_event_locked_blinks(
         raise TypeError("Expected Recording and validated ImprintConfig")
     if not config.blink_correction.use_eye_channels:
         raise ValueError("EOG blink detection is disabled")
+    _validate_erp_core_events(recording, events)
+
+    # Find the eye (EOG) channels and check their units and roles.
+    channel_names = _resolve_eog_blink_channel_names(recording, config)
+    if channel_names is None:
+        raise ValueError("ERP CORE blink montage is not configured")
+    eog_indices = _eog_blink_indices(recording, channel_names)
+
+    sampling_rate_hz = recording.sampling_rate_hz
+    settings = config.blink_correction
+    event_results = []
+    # For each event: check its timing, cut out its stimulus interval, and test that interval for a blink.
+    for event in events:
+        expected_onset_s = event.sample_index / sampling_rate_hz
+        half_sample_s = 0.5 / sampling_rate_hz
+        if abs(event.onset_time_s - expected_onset_s) > half_sample_s:
+            raise ValueError(f"ERP CORE event {event.trial_id!r} onset and sample index disagree")
+        metadata = dict(event.metadata)
+        # The source stores the duration in seconds; convert it to milliseconds.
+        try:
+            duration_ms = float(metadata["duration"]) * 1000.0
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"ERP CORE event {event.trial_id!r} has no numeric source duration") from exc
+        if not np.isfinite(duration_ms) or duration_ms <= 0:
+            raise ValueError(f"ERP CORE event {event.trial_id!r} has an invalid source duration")
+
+        start = event.sample_index
+        sample_count = int(round(duration_ms * sampling_rate_hz / 1000.0))
+        end = start + sample_count
+        if start < 0 or end > recording.n_samples:
+            detection = BlinkEpochDetection(
+                BlinkStatus.UNUSABLE, None, 0, "stimulus interval exceeds recording bounds"
+            )
+        else:
+            signal = _eog_signal(recording.data[:, start:end], eog_indices)
+            detection = detect_blink_epoch(
+                signal,
+                sampling_rate_hz=sampling_rate_hz,
+                epoch_start_ms=0.0,
+                test_start_ms=0.0,
+                test_end_ms=duration_ms,
+                window_duration_ms=settings.eog_blink_window_duration_ms,
+                window_step_ms=settings.eog_blink_window_step_ms,
+                threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
+            )
+        event_results.append(ERPCoreEventBlinkResult(
+            event=event,
+            status=detection.status,
+            maximum_peak_to_peak_uv=detection.maximum_peak_to_peak_uv,
+            windows_evaluated=detection.windows_evaluated,
+            detection_interval_ms=duration_ms,
+            reason=detection.reason,
+        ))
+    return ERPCoreBlinkResult(tuple(event_results), settings.eog_blink_peak_to_peak_threshold_uv)
+
+
+def _validate_participant_events(events: tuple[StimulusEvent, ...]) -> None:
+    """Require unique StimulusEvent trials from a single participant."""
+    if not events:
+        raise ValueError("No stimulus events supplied")
+    if any(not isinstance(event, StimulusEvent) for event in events):
+        raise TypeError("Expected StimulusEvent values")
+    if len({event.participant_id for event in events}) != 1:
+        raise ValueError("Supply events for a single participant")
+    if len({event.trial_id for event in events}) != len(events):
+        raise ValueError("Duplicate trial identity")
+
+
+def _validate_erp_core_events(recording: Recording, events: tuple[ERPCoreStimulusEvent, ...]) -> None:
+    """Require ordered, unique ERP CORE events that belong to this P3 Recording."""
     from imprint.data.erp_core.source import ERPCoreStimulusEvent
 
     if not events or any(not isinstance(event, ERPCoreStimulusEvent) for event in events):
@@ -136,7 +200,8 @@ def detect_erp_core_event_locked_blinks(
         raise ValueError("Duplicate ERP CORE trial identity")
     if len({event.sample_index for event in events}) != len(events):
         raise ValueError("Duplicate ERP CORE event sample")
-    if any(right.sample_index <= left.sample_index for left, right in zip(events, events[1:])):
+    consecutive_events = zip(events, events[1:])
+    if any(current.sample_index <= previous.sample_index for previous, current in consecutive_events):
         raise ValueError("ERP CORE stimulus events must be in chronological order")
     source_metadata = recording.metadata.get("source")
     if (
@@ -149,72 +214,36 @@ def detect_erp_core_event_locked_blinks(
     if any(event.participant_id != participant_id for event in events):
         raise ValueError("ERP CORE events do not match the Recording participant")
 
-    channel_names = _resolve_eog_blink_channel_names(recording, config)
-    if channel_names is None:
-        raise ValueError("ERP CORE blink montage is not configured")
-    channel_indices = []
+
+def _eog_blink_indices(recording: Recording, channel_names: tuple[str, ...]) -> list[int]:
+    """Find the configured EOG channels and check their units and roles."""
+    indices = []
     for name in channel_names:
         try:
-            channel_indices.append(recording.channel_names.index(name))
+            indices.append(recording.channel_names.index(name))
         except ValueError as exc:
             raise ValueError(f"Configured blink EOG channel {name!r} is missing from the recording") from exc
-    for index in channel_indices:
+    for index in indices:
         channel = recording.channels[index]
+        # Recording data is canonically in volts; an omitted per-channel unit
+        # inherits that contract. Explicit channel metadata must still agree.
         if channel.unit is not None and channel.unit != recording.signal_unit:
             raise ValueError(
                 f"Configured blink EOG channel {channel.name!r} declares unit {channel.unit!r}, "
                 f"expected {recording.signal_unit!r}"
             )
-    if recording.channels[channel_indices[0]].role is not ChannelRole.EYE:
+    if recording.channels[indices[0]].role is not ChannelRole.EYE:
         raise ValueError("The first configured blink EOG channel must have EYE role")
-    if len(channel_indices) == 2 and recording.channels[channel_indices[1]].role is ChannelRole.OTHER:
+    if len(indices) == 2 and recording.channels[indices[1]].role is ChannelRole.OTHER:
         raise ValueError("The negative bipolar input must have EYE or BRAIN role")
+    return indices
 
-    sampling_rate_hz = recording.sampling_rate_hz
-    settings = config.blink_correction
-    event_results = []
-    for event in events:
-        if abs(event.onset_time_s - event.sample_index / sampling_rate_hz) > 0.5 / sampling_rate_hz:
-            raise ValueError(f"ERP CORE event {event.trial_id!r} onset and sample index disagree")
-        metadata = dict(event.metadata)
-        try:
-            duration_ms = float(metadata["duration"]) * 1000.0
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError(f"ERP CORE event {event.trial_id!r} has no numeric source duration") from exc
-        if not np.isfinite(duration_ms) or duration_ms <= 0:
-            raise ValueError(f"ERP CORE event {event.trial_id!r} has an invalid source duration")
 
-        start = event.sample_index
-        sample_count = int(round(duration_ms * sampling_rate_hz / 1000.0))
-        end = start + sample_count
-        if start < 0 or end > recording.n_samples:
-            detected = BlinkEpochDetection(
-                BlinkStatus.UNUSABLE, None, 0, "stimulus interval exceeds recording bounds"
-            )
-        else:
-            trial = recording.data[:, start:end]
-            signal = trial[channel_indices[0]]
-            if len(channel_indices) == 2:
-                signal = signal - trial[channel_indices[1]]
-            detected = detect_blink_epoch(
-                signal,
-                sampling_rate_hz=sampling_rate_hz,
-                epoch_start_ms=0.0,
-                test_start_ms=0.0,
-                test_end_ms=duration_ms,
-                window_duration_ms=settings.eog_blink_window_duration_ms,
-                window_step_ms=settings.eog_blink_window_step_ms,
-                threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
-            )
-        event_results.append(ERPCoreEventBlinkResult(
-            event=event,
-            status=detected.status,
-            maximum_peak_to_peak_uv=detected.maximum_peak_to_peak_uv,
-            windows_evaluated=detected.windows_evaluated,
-            detection_interval_ms=duration_ms,
-            reason=detected.reason,
-        ))
-    return ERPCoreBlinkResult(tuple(event_results), settings.eog_blink_peak_to_peak_threshold_uv)
+def _eog_signal(trial: np.ndarray, eog_indices: list[int]) -> np.ndarray:
+    """Return the first EOG row, minus the second when a pair is configured."""
+    if len(eog_indices) == 2:
+        return trial[eog_indices[0]] - trial[eog_indices[1]]
+    return trial[eog_indices[0]]
 
 
 def _resolve_eog_blink_channel_names(
@@ -238,7 +267,6 @@ def _resolve_eog_blink_channel_names(
         raise ValueError("Recording signal.eog_blink_channel_names must be one or two channel names")
     return channel_names
 
-
 def summarize_blink_classifications(
     events: tuple[StimulusEvent, ...],
     signal_by_event_volts: Mapping[StimulusEvent, ArrayLike | None],
@@ -259,26 +287,20 @@ def summarize_blink_classifications(
     """
     if not isinstance(config, ImprintConfig) or not isinstance(signal_by_event_volts, Mapping):
         raise TypeError("Expected validated ImprintConfig and event-to-EOG mapping")
-    if not events:
-        raise ValueError("No stimulus events supplied")
-    if any(not isinstance(event, StimulusEvent) for event in events):
-        raise TypeError("Expected StimulusEvent values")
-    if len({event.participant_id for event in events}) != 1:
-        raise ValueError("Supply events for a single participant")
-    if len({event.trial_id for event in events}) != len(events):
-        raise ValueError("Duplicate trial identity")
+    _validate_participant_events(events)
     if set(signal_by_event_volts).difference(events):
         raise ValueError("Unexpected trial measurements")
     end_ms = config.session.picture_duration_ms if test_end_ms is None else test_end_ms
     settings = config.blink_correction
 
-    detected: list[EventBlinkResult] = []
+    # Step 1: classify every trial as blink-positive, blink-negative, or unusable.
+    event_results: list[EventBlinkResult] = []
     for event in events:
         waveform = signal_by_event_volts.get(event)
         if waveform is None:
-            result = BlinkEpochDetection(BlinkStatus.UNUSABLE, None, 0, "EOG measurement unavailable")
+            detection = BlinkEpochDetection(BlinkStatus.UNUSABLE, None, 0, "EOG measurement unavailable")
         else:
-            result = detect_blink_epoch(
+            detection = detect_blink_epoch(
                 waveform,
                 sampling_rate_hz=sampling_rate_hz,
                 epoch_start_ms=epoch_start_ms,
@@ -288,13 +310,14 @@ def summarize_blink_classifications(
                 window_step_ms=settings.eog_blink_window_step_ms,
                 threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
             )
-        detected.append(EventBlinkResult(
-            event, result.status, result.maximum_peak_to_peak_uv, result.windows_evaluated, result.reason
+        event_results.append(EventBlinkResult(
+            event, detection.status, detection.maximum_peak_to_peak_uv, detection.windows_evaluated, detection.reason
         ))
 
+    # Step 2: count each category; unusable trials are left out of the blink proportion.
     category_summaries = []
     for category in EventLabel:
-        states = [result.status for result in detected if result.event.label is category]
+        states = [result.status for result in event_results if result.event.label is category]
         positive = states.count(BlinkStatus.POSITIVE)
         negative = states.count(BlinkStatus.NEGATIVE)
         unusable = states.count(BlinkStatus.UNUSABLE)
@@ -308,13 +331,17 @@ def summarize_blink_classifications(
             blink_proportion=(positive / eligible if eligible else None),
         ))
 
+    # Step 3: compare the Probe and Irrelevance blink proportions.
     by_category = {summary.category: summary for summary in category_summaries}
     probe = by_category[EventLabel.PROBE].blink_proportion
     irrelevance = by_category[EventLabel.IRRELEVANCE].blink_proportion
-    difference = probe - irrelevance if probe is not None and irrelevance is not None else None
-    absolute_difference = abs(difference) if difference is not None else None
+    difference = None
+    absolute_difference = None
+    if probe is not None and irrelevance is not None:
+        difference = probe - irrelevance
+        absolute_difference = abs(difference)
     return BlinkRatioResult(
-        event_results=tuple(detected),
+        event_results=tuple(event_results),
         categories=tuple(category_summaries),
         probe_minus_irrelevance_difference=difference,
         absolute_probe_irrelevance_difference=absolute_difference,
@@ -348,26 +375,7 @@ def detect_event_locked_blinks(recording: Recording, *, config: ImprintConfig) -
         raise ValueError(
             "Configure blink_correction.eog_blink_channel_names or provide the source montage in Recording metadata"
         )
-    indices = []
-    for name in channel_names:
-        try:
-            index = recording.channel_names.index(name)
-        except ValueError as exc:
-            raise ValueError(f"Configured blink EOG channel {name!r} is missing from the recording") from exc
-        indices.append(index)
-    for index in indices:
-        channel = recording.channels[index]
-        # Recording data is canonically in volts; an omitted per-channel unit
-        # inherits that contract. Explicit channel metadata must still agree.
-        if channel.unit is not None and channel.unit != recording.signal_unit:
-            raise ValueError(
-                f"Configured blink EOG channel {channel.name!r} declares unit {channel.unit!r}, "
-                f"expected {recording.signal_unit!r}"
-            )
-    if recording.channels[indices[0]].role is not ChannelRole.EYE:
-        raise ValueError("The first configured blink EOG channel must have EYE role")
-    if len(indices) == 2 and recording.channels[indices[1]].role is ChannelRole.OTHER:
-        raise ValueError("The negative bipolar input must have EYE or BRAIN role")
+    eog_indices = _eog_blink_indices(recording, channel_names)
 
     sampling_rate_hz = recording.sampling_rate_hz
     # Blink screening uses only the stimulus-relative test interval. Requiring
@@ -377,6 +385,7 @@ def detect_event_locked_blinks(recording: Recording, *, config: ImprintConfig) -
     test_end_ms = config.session.picture_duration_ms
     start_offset = int(round(test_start_ms * sampling_rate_hz / 1000.0))
     end_offset = int(round(test_end_ms * sampling_rate_hz / 1000.0))
+    # Cut out each event's EOG signal; None marks an interval that runs past the recording.
     signal_by_event = {}
     for event in recording.events:
         start = event.sample_index + start_offset
@@ -384,11 +393,7 @@ def detect_event_locked_blinks(recording: Recording, *, config: ImprintConfig) -
         if start < 0 or end > recording.n_samples:
             signal_by_event[event] = None
             continue
-        trial = recording.data[:, start:end]
-        signal = trial[indices[0]]
-        if len(indices) == 2:
-            signal = signal - trial[indices[1]]
-        signal_by_event[event] = signal
+        signal_by_event[event] = _eog_signal(recording.data[:, start:end], eog_indices)
     return summarize_blink_classifications(
         recording.events,
         signal_by_event,
@@ -416,17 +421,11 @@ def adjust_blink_activity(
     """
     if not isinstance(config, ImprintConfig) or not isinstance(activity_by_event, Mapping):
         raise TypeError("Expected validated ImprintConfig and an event-to-activity mapping")
-    if not events:
-        raise ValueError("No stimulus events supplied")
-    if any(not isinstance(event, StimulusEvent) for event in events):
-        raise TypeError("Expected StimulusEvent values")
-    if len({event.participant_id for event in events}) != 1:
-        raise ValueError("Supply events for a single participant")
-    if len({event.trial_id for event in events}) != len(events):
-        raise ValueError("Duplicate trial identity")
+    _validate_participant_events(events)
     if set(events) != set(activity_by_event):
         raise ValueError("Missing or unexpected trial measurements")
 
+    # Check each trial's values (finite real numbers) and stack them into one array.
     observations = []
     for event in events:
         value = np.asarray(activity_by_event[event])
@@ -437,20 +436,22 @@ def adjust_blink_activity(
         raise ValueError("Trial activity shapes must agree")
 
     data = np.stack(observations).astype(np.float64)
+    # For each category, optionally subtract that category's mean from its trials.
     subtract = config.blink_correction.remove_category_average_response
     results = []
     for label in EventLabel:
-        indices = [i for i, event in enumerate(events) if event.label is label]
-        values = data[indices]
+        trial_indices = [i for i, event in enumerate(events) if event.label is label]
+        values = data[trial_indices]
         mean = None
-        if indices:
+        if trial_indices:
             with np.errstate(over="raise", invalid="raise"):
                 mean = np.asarray(values.mean(axis=0))
                 if subtract:
                     values -= mean
             mean.setflags(write=False)
         values.setflags(write=False)
-        results.append(CategoryActivity(label, tuple(events[i] for i in indices), mean, values, subtract))
+        category_events = tuple(events[i] for i in trial_indices)
+        results.append(CategoryActivity(label, category_events, mean, values, subtract))
     return tuple(results)
 
 
