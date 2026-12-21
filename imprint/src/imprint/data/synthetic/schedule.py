@@ -10,7 +10,7 @@ import numpy as np
 
 from ...config import load_config
 from ...config.settings import ImprintConfig, SyntheticSettings
-from .events import EventLabel, StimulusEvent
+from ...core.events import EventLabel, StimulusEvent
 from ...core.identifiers import validate_observable_text
 from .randomness import RNGPlan, validate_seed
 from .p300_generation import response_support_duration_s

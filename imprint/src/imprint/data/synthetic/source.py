@@ -12,7 +12,7 @@ from ...core.events import StimulusEvent
 from ...core.interfaces import DataSource
 from ...core.identifiers import validate_observable_text
 from ...core.recording import ChannelInfo, ChannelRole, Recording
-from .generator import generate_recording
+from .generator import generate_recording_data
 from .p300_generation import P300ResponseProfile
 from .randomness import RNGPlan, validate_seed
 from .schedule import required_recording_duration_s
@@ -87,7 +87,7 @@ class SyntheticDataSource(DataSource):
             duration_s = required_recording_duration_s(
                 self._events, config, include_p300=self._p300_profile is not None
             )
-        data = generate_recording(
+        data = generate_recording_data(
             config,
             seed=self.seed,
             participant_id=self._participant_id,

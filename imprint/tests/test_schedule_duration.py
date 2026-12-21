@@ -7,10 +7,10 @@ import pytest
 
 from imprint.config import load_config
 from imprint.core import EventLabel, StimulusEvent
-from imprint.data.synthetic import SyntheticDataSource, generate_recording
+from imprint.data.synthetic import SyntheticDataSource, generate_recording_data
 from imprint.data.synthetic.p300_generation import response_support_duration_s
 from imprint.data.synthetic.schedule import generate_event_schedule, required_recording_duration_s
-from imprint.evaluation import assign_participant_conditions, generate_synthetic_cohort
+from imprint.evaluation import assign_participant_conditions, generate_recordings_for_cohort
 from imprint.evaluation.ground_truth import ParticipantCondition
 
 
@@ -27,7 +27,7 @@ def _event(participant_id: str, trial: str, onset_s: float, rate: float) -> Stim
 
 def test_explicit_duration_uses_ceil_and_configured_sampling_rate():
     config = load_config(overrides={"signal": {"sampling_rate": 333.0}})
-    data = generate_recording(config, duration_s=0.0101)
+    data = generate_recording_data(config, duration_s=0.0101)
     assert data.shape == (8, ceil(0.0101 * 333.0)) == (8, 4)
     assert data.dtype == np.float64
 
@@ -56,7 +56,10 @@ def test_schedule_duration_uses_real_last_onset_and_not_approximate_minutes():
     duration = required_recording_duration_s(events, config)
     recording = SyntheticDataSource(config, events=events).load()
 
-    assert duration == pytest.approx(4.5 + config.session.picture_duration_ms / 1000)
+    final_margin_s = max(
+        config.session.picture_duration_ms / 1000, config.epoching.epoch_end_seconds
+    )
+    assert duration == pytest.approx(4.5 + final_margin_s)
     assert recording.duration_s == ceil(duration * config.signal.sampling_rate) / config.signal.sampling_rate
     assert recording.duration_s != config.session.approximate_stimulus_duration_minutes * 60
 
@@ -67,8 +70,8 @@ def test_full_480_event_experiment_fits_picture_and_p300_windows():
         ["P-FULL"], {condition: int(condition is ParticipantCondition.KNOWING) for condition in ParticipantCondition},
         seed=809,
     )
-    recording = generate_synthetic_cohort(config, cohort, seed=810)["P-FULL"]
-    replay = generate_synthetic_cohort(config, cohort, seed=810)["P-FULL"]
+    recording = generate_recordings_for_cohort(config, cohort, seed=810)["P-FULL"]
+    replay = generate_recordings_for_cohort(config, cohort, seed=810)["P-FULL"]
     picture_s = config.session.picture_duration_ms / 1000
     p300_s = response_support_duration_s(config.synthetic_p300)
 

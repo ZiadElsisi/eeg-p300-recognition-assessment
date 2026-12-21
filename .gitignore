@@ -32,3 +32,6 @@ venv/
 *-epo.fif
 *-epo.fif.gz
 *.fif.gz
+
+# Local deliverables that are not part of the project
+/outputs/

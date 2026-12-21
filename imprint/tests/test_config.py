@@ -3,7 +3,7 @@ import json
 import pytest
 
 from imprint.config import default_config_path, load_config
-from imprint.data.synthetic import generate_recording
+from imprint.data.synthetic import generate_recording_data
 
 
 def test_default_toml_loads_all_sections_and_approved_values():
@@ -69,7 +69,7 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
     config = load_config(overrides={"synthetic": {"duration_s": 2.0}})
 
     assert config.synthetic.duration_s == 2.0
-    assert generate_recording(config).shape == (8, 500)
+    assert generate_recording_data(config).shape == (8, 500)
 
 
 @pytest.mark.parametrize(

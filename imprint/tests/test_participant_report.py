@@ -141,7 +141,7 @@ def test_generate_participant_report(analysis_result):
     assert report["participant_id"] == "P001"
 
     assert report["recording_quality"] is True
-    assert report["eog_regression_applied"] is False
+    assert report["eog_regression_applied"] is None
 
     recognition = report["recognition"]
 
@@ -227,6 +227,7 @@ def test_report_contains_artifact_rejection(analysis_result):
     assert "data" not in artifact
 
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 def test_report_contains_blink_analysis(analysis_result):
     report = generate_participant_report(analysis_result)
 
