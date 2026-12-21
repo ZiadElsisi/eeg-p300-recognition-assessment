@@ -22,7 +22,29 @@ def calculate_recognition_decision(
     rng: np.random.Generator,
     seed: int,
 ) -> RecognitionResult:
-    """ Probe-vs-Irrelevance bootstrap decision."""
+    """
+    Determines whether the participant recognizes the Probe stimuli by comparing
+    their P300 amplitudes with those of the Irrelevance stimuli using bootstrap analysis.
+
+    Before making the recognition decision, evaluates three conditions:
+        1. Probe count: Ensures that enough Probe measurements are available.
+        2. Recording quality: Ensures that the EEG recording meets quality requirements.
+        3. Attention: Checks whether the participant demonstrates sufficient attention
+           using their Target responses.
+
+    If any of these checks fail, the result is INCONCLUSIVE and no recognition
+    decision is made.
+
+    If all three checks pass, bootstrap analysis compares the Probe and Irrelevance
+    amplitudes. The participant is classified as RECOGNISE or NOT_RECOGNISE
+    based on whether the bootstrap recognition rate reaches the configured threshold.
+
+    Separately, compares Irrelevance stimuli against one another to detect unusually
+    high responses to particular stimuli. If this check fails, an investigation is
+    required, regardless of the main recognition result.
+
+    All check results and the final decision are returned in a RecognitionResult.
+    """
     _validate_dependencies(config, rng, seed)
 
     checks_dict: dict[str, CheckResult] = {}
