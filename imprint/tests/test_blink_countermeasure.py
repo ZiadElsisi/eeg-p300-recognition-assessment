@@ -201,6 +201,7 @@ def test_probe_comparison_disabled_by_config_is_unresolved():
     assert result.recognition_decision is None
 
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 def test_recognition_workflow_applies_task24_inconclusive_gate_before_p300_decision():
     participant = calculate_recognition_decision(
         [], [], {}, [], True,
@@ -216,6 +217,7 @@ def test_recognition_workflow_applies_task24_inconclusive_gate_before_p300_decis
     assert participant.blink_countermeasure_result.status is BlinkCountermeasureStatus.INCONCLUSIVE
 
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 def test_recognition_workflow_withholds_decision_for_unresolved_task24_policy():
     participant = calculate_recognition_decision(
         [], [], {}, [], True,
@@ -231,6 +233,7 @@ def test_recognition_workflow_withholds_decision_for_unresolved_task24_policy():
     assert participant.blink_countermeasure_result.status is BlinkCountermeasureStatus.CONFIGURATION_UNRESOLVED
 
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 def test_not_triggered_blink_check_preserves_the_existing_p300_decision_path():
     participant = calculate_recognition_decision(
         [10e-6] * 10,

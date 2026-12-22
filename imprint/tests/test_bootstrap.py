@@ -32,11 +32,21 @@ def test_equalized_groups_use_the_smaller_count_and_return_round_results():
     )
 
 
-def test_equalize_samples_must_remain_enabled_for_equal_count_bootstrap():
-    with pytest.raises(ValueError, match="must be true"):
-        load_config(overrides={
-            "bootstrap": {"equalize_samples": False},
-        })
+def test_group_counts_stay_equal_when_equalize_samples_is_false():
+    # The setting is accepted but not read: every round uses the smaller group's size.
+    config = load_config(overrides={
+        "bootstrap": {"equalize_samples": False, "iterations": 5},
+    })
+    result = bootstrap(
+        [1.0, 2.0],
+        [3.0, 4.0, 5.0],
+        "probe",
+        "irrelevance",
+        config=config,
+        rng=np.random.default_rng(1),
+        seed=1,
+    )
+    assert result.sample_count_per_group == 2
 
 
 def test_without_replacement_matches_the_injected_random_stream():
@@ -107,11 +117,51 @@ def test_invalid_amplitude_groups_are_rejected(values, error, message):
         )
 
 
-def test_unsupported_resampling_method_is_rejected_by_config():
-    with pytest.raises(ValueError, match="must be 'without_replacement'"):
+def test_both_resampling_methods_are_supported_by_config():
+    assert load_config(overrides={
+        "bootstrap": {"resampling_method": "without_replacement"},
+    }).bootstrap.resampling_method == "without_replacement"
+    assert load_config(overrides={
+        "bootstrap": {"resampling_method": "with_replacement"},
+    }).bootstrap.resampling_method == "with_replacement"
+
+
+def test_unknown_resampling_method_is_rejected_by_config():
+    with pytest.raises(ValueError, match="without_replacement.*with_replacement"):
         load_config(overrides={
-            "bootstrap": {"resampling_method": "with_replacement"},
+            "bootstrap": {"resampling_method": "sometimes"},
         })
+
+
+def test_with_replacement_matches_the_injected_random_stream():
+    config = load_config(overrides={
+        "bootstrap": {"iterations": 5, "resampling_method": "with_replacement"},
+    })
+    seed = 12
+    reference_rng = np.random.default_rng(seed)
+    expected_first_means = []
+    expected_second_means = []
+    for _ in range(config.bootstrap.iterations):
+        expected_first_means.append(
+            float(np.mean(reference_rng.choice([10.0, 20.0], size=2, replace=True)))
+        )
+        expected_second_means.append(
+            float(np.mean(reference_rng.choice([1.0, 2.0, 3.0, 4.0], size=2, replace=True)))
+        )
+
+    result = bootstrap(
+        [10.0, 20.0],
+        [1.0, 2.0, 3.0, 4.0],
+        "probe",
+        "irrelevance",
+        config=config,
+        rng=np.random.default_rng(seed),
+        seed=seed,
+    )
+
+    assert result.resampling_method == "with_replacement"
+    assert tuple(round_.first_mean for round_ in result.rounds) == tuple(expected_first_means)
+    assert tuple(round_.second_mean for round_ in result.rounds) == tuple(expected_second_means)
 
 
 @pytest.mark.parametrize(

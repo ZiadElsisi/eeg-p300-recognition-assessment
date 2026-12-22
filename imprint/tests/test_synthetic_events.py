@@ -6,7 +6,7 @@ from collections import Counter
 import pytest
 
 from imprint.config import GeneratorConfig, load_config
-from imprint.data.synthetic.events import EventLabel, StimulusEvent
+from imprint.core.events import EventLabel, StimulusEvent
 from imprint.evaluation.ground_truth import (
     Participant,
     ParticipantCohort,

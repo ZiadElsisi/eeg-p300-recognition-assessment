@@ -21,15 +21,13 @@ from ...core.recording import ChannelInfo
 from .p300_generation import P300ResponseProfile, generate_p300_component
 from .randomness import RNGPlan
 
-'''
-This is a type alias.
-
-It means that a function accepting ConfigInput can receive either:
-1. A complete ImprintConfig object
-2. A SyntheticSettings object by itself.
-
-Because sometimes we want to generate only synthetic background signals, without needing the entire experiment configuration.
-'''
+# This is a type alias.
+#
+# It means that a function accepting ConfigInput can receive either:
+# 1. A complete ImprintConfig object
+# 2. A SyntheticSettings object by itself.
+#
+# Because sometimes we want to generate only synthetic background signals, without needing the entire experiment configuration.
 ConfigInput = SyntheticSettings | ImprintConfig
 
 
@@ -69,7 +67,7 @@ def generate_components(
     }
 
 
-def generate_recording(
+def generate_recording_data(
     cfg: ConfigInput | None = None,
     *,
     seed: int | None = None,

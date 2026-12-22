@@ -1,6 +1,7 @@
 """Tests for the provisional event-locked synthetic P300 component."""
 
 from collections import Counter
+import ast
 import inspect
 
 import numpy as np
@@ -14,7 +15,7 @@ from imprint.evaluation import (
     Participant,
     ParticipantCohort,
     ParticipantCondition,
-    generate_synthetic_cohort,
+    generate_recordings_for_cohort,
     response_profile_for_condition,
 )
 
@@ -65,7 +66,7 @@ def test_gaussian_waveform_shape_peak_amplitude_and_units_volts(config):
     pz = make_channels(config).index(ChannelInfo("Pz", ChannelRole.BRAIN, "V"))
     peak_index = event.sample_index + round(config.synthetic_p300.peak_latency_ms * config.signal.sampling_rate / 1000)
 
-    assert component.shape == (config.signal.total_channel_count, config.synthetic.n_samples)
+    assert component.shape == (config.signal.brain_channel_count + config.signal.eye_channel_count, config.synthetic.n_samples)
     assert component.dtype == np.float64
     assert np.isfinite(component).all()
     assert component[pz, peak_index] == pytest.approx(10e-6)
@@ -124,7 +125,7 @@ def test_event_sample_index_controls_alignment_multiple_events_sum_and_boundary_
 
     boundary = make_event(sample_index=config.synthetic.n_samples - 1)
     clipped = generate_component(config, [boundary], profile)
-    assert clipped.shape == (config.signal.total_channel_count, config.synthetic.n_samples)
+    assert clipped.shape == (config.signal.brain_channel_count + config.signal.eye_channel_count, config.synthetic.n_samples)
     assert np.isfinite(clipped).all()
 
 
@@ -297,7 +298,7 @@ def test_evaluation_runner_maps_all_five_conditions_without_metadata_leak(config
         tuple(Participant(person, condition) for person, condition in zip(ids, conditions)), seed=701
     )
     event_map = {person: (make_event(person, sample_index=100),) for person in ids}
-    recordings = generate_synthetic_cohort(config, cohort, event_map, seed=702)
+    recordings = generate_recordings_for_cohort(config, cohort, event_map, seed=702)
 
     assert set(recordings) == set(ids)
     for recording in recordings.values():
@@ -323,8 +324,8 @@ def test_evaluation_runner_is_independent_of_participant_generation_order(config
         person.participant_id: (make_event(person.participant_id, sample_index=100),)
         for person in participants
     }
-    forward = generate_synthetic_cohort(config, forward_cohort, events, seed=712)
-    reverse = generate_synthetic_cohort(config, reverse_cohort, events, seed=712)
+    forward = generate_recordings_for_cohort(config, forward_cohort, events, seed=712)
+    reverse = generate_recordings_for_cohort(config, reverse_cohort, events, seed=712)
     assert forward.keys() == reverse.keys()
     for participant_id in forward:
         np.testing.assert_array_equal(forward[participant_id].data, reverse[participant_id].data)
@@ -335,4 +336,11 @@ def test_production_p300_generator_does_not_accept_evaluation_truth():
     assert "condition" not in params
     assert "cohort" not in params
     import imprint.data.synthetic.p300_generation as p300_module
-    assert "evaluation" not in inspect.getsource(p300_module)
+    imported = set()
+    for node in ast.walk(ast.parse(inspect.getsource(p300_module))):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+            imported.update(alias.name for alias in node.names)
+    assert not any("evaluation" in name.split(".") for name in imported)

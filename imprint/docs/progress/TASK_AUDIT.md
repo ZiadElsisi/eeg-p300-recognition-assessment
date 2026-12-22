@@ -1,0 +1,110 @@
+# Imprint 38-Task Project Progress Audit
+
+**Audit date:** 2026-12-21
+**Audited revision:** HEAD 463c827 plus current worktree changes, including removal of `data/synthetic/events.py` and migration of its in-repository imports to `imprint.core.events`.
+**Scope:** `imprint/` only. Repository-root legacy workflow is excluded.
+**Method:** Checked task claims against source files, the connections between modules and a full test run on 2026-12-21. Not every function was re-reviewed line by line.
+
+## Executive summary
+
+| Status | Count |
+|---|---:|
+| DONE | 24 |
+| REGRESSED | 0 |
+| PARTIALLY DONE | 9 |
+| NOT DONE | 5 |
+| NOT VERIFIED | 0 |
+| **Total** | **38** |
+
+**Current implementation:** The active pipeline runs filtering, epoching, artifact rejection, baseline correction, P300 measurement, grouping and recognition. EOG regression, blink detection, the blink countermeasure and reaction-time checks exist as standalone code but are not connected. Participant-report JSON export and the Irrelevance check's validation and status reporting were fixed on 2026-12-21.
+
+**Latest test run (2026-12-21):** full suite **484 passed, 22 skipped, 0 failed**. The skips cover switched-off blink (10), reaction-time (10) and EOG (2) integration, so the passing result says nothing about those three.
+
+"DONE" means the software exists, not that it is scientifically validated. All participant results so far are synthetic. The saved 800-person run (2026-12-08) predates the current pipeline and is historical evidence only.
+
+## Task status
+
+| # | Task | Status | Current evidence and work remaining |
+|---:|---|---|---|
+| 01 | Create the new project structure | **DONE** | Imprint has a `src/` package layout, `pyproject.toml`, package directories, tests, and setup documentation. Editable build/install was not verified. |
+| 02 | Define implementation architecture | **DONE** | Recorded from the prior audit. The specification is not stored inside Imprint, so this audit could not confirm it. |
+| 03 | Centralize configuration | **DONE** | The strict loader accepts and parses all default sections, including `[synthetic_p300]`. The selected bootstrap resampling method is explicitly `without_replacement`; the config test now verifies this decision. |
+| 04 | Implement shared Recording model | **DONE** | `Recording`, `StimulusEvent`, and channel contracts validate dimensions, volts, finite values, event sample/time alignment and bounds, metadata, and channel consistency. Targeted `tests/test_recording.py`: 32 passed. |
+| 05 | Implement common source interface | **DONE** | `DataSource.load()` checks that adapters return a `Recording`. Synthetic source implements the contract; default configuration loads in the current worktree. |
+| 06 | Build synthetic signal generator | **DONE** | Background and optional event-locked P300 composition, schedule-derived duration, and cohort orchestration are implemented. The generator tests pass in the current suite. |
+| 07 | Add realistic EEG background and noise | **DONE** | Noise, alpha, line interference, and drift generators are implemented and tested. They remain approximate and lack spatial covariance/topography and a participant physiology model. |
+| 08 | Add blink and eye-artifact simulation | **NOT DONE** | No blink event generator, EOG artifact component, or blink simulation tests exist. |
+| 09 | Add participant conditions and event labels | **DONE** | Evaluation-only cohort assignment, Probe/Irrelevance/Target events, schedule generation, and condition-to-response-profile mapping are implemented. `StimulusEvent` lives in `imprint.core.events`; the redundant synthetic event shim is removed. Response parameters remain provisional. |
+| 10 | Isolate ground truth | **DONE** | Truth is held in the evaluation cohort; production-facing recordings, events, identifiers, and metadata do not carry condition fields/labels, and condition-coded observable text is rejected. Tests cover metadata, channel/event/source IDs, and synthetic recording outputs. The boundary tests pass. Automated isolation coverage across persisted artifacts belongs to Task 33. |
+| 11 | Make generation reproducible | **DONE** | Named participant-scoped RNG streams exist for background, schedule, and P300; the current suite exercises these paths, plus the `recognition` stream. |
+| 12 | Test synthetic generator | **DONE** | Generator, P300, schedule-duration, source, Recording and condition-isolation tests pass. The P300 isolation test now checks imports instead of searching source text. |
+| 13 | Implement EEG filtering | **DONE** | `processing/filtering.py` implements zero-phase Butterworth SOS filtering, channel selection, and structural preservation. It passes the targeted filtering suite as part of the 65-test processing/recording run. Filter order 4 remains provisional because config leaves it unspecified. |
+| 14 | Implement event-based epoching | **DONE** | `processing/epoching.py` extracts event-centered epochs with configured windows and validates event boundaries/shape. Its tests pass in the targeted run. |
+| 15 | Implement baseline correction | **DONE** | `processing/baseline.py` applies configured baseline subtraction while preserving epoch structure and metadata; its tests pass in the targeted run. |
+| 16 | Implement artifact rejection | **DONE** | `processing/artifact_rejection.py` applies the configured peak-to-peak threshold in volts-to-µV units, screens configured brain channels (or all channels by setting), rejects whole epochs, and records event identity, maximum peak-to-peak value, and offending channels. The persistent-cohort notebook applies it after filtering/epoching and before baseline/P300 analysis. A full notebook run is the integration evidence; a forced all-rejected smoke run returned INCONCLUSIVE without calling bootstrap on empty data. `test_pipeline_artifact_rejection` covers clean, partial and all-rejected cases; threshold-equality and channel-selection cases remain under Task 35. |
+| 17 | Implement P300 measurement | **DONE** | `analysis/p300.py` defines a validated processed-epoch contract, measures the configured brain channel over the configured half-open window in volts, and returns per-epoch measurements or explicit exclusions. The Task 26 pipeline and notebook both compose this module. |
+| 18 | Implement equal-count bootstrap | **DONE** | `bootstrap()` requires validated `ImprintConfig`, injected RNG, and seed provenance; it reads no config or creates no RNG globally. It preserves the original equal-count rule (`min` input size) and singular sample-count result, and supports `without_replacement` (default) and `with_replacement`. Dedicated tests cover equal-count sampling, injected RNG, determinism, outputs, invalid inputs, and rejection of unsupported settings. |
+| 19 | Implement recognition decision | **PARTIAL** | Probe-count, quality, attention, per-item Irrelevance and Probe-vs-Irrelevance bootstrap checks are implemented and tested. The Irrelevance check reports passed, detected or insufficient data. Blink and reaction-time checks are not connected. |
+| 20 | Implement inconclusive safeguards | **DONE** | Probe-count, upstream recording-quality, and failed-attention gates are present. Task 20 consumes a quality decision; it does not train or calculate the quality assessment. |
+| 21 | Implement Target attention check | **DONE** | The configured Target-vs-Irrelevance bootstrap check is implemented. Recording-to-analysis integration remains part of Task 26. |
+| 22 | Implement EOG-based blink regression | **DONE** | Not used by the current pipeline. Standalone fit/transform uses explicit same-session calibration and corrects BRAIN rows. Synthetic tests cover recovery, P300 preservation, correlated neural loss, identity, and contracts. Real-data validation remains open; regression can remove genuine neural activity correlated with EOG. |
+| 23 | Implement category-adjusted blink ratio | **DONE** | Not used by the current pipeline. Moving-window detector, event classifications, per-category counts/proportions, and signed Probe-minus-Irrelevance difference are implemented and tested. Preliminary detector settings and missing IMPRINT reference data limit scientific validation, not implementation status. |
+| 24 | Implement blink countermeasure check | **PARTIAL** | Task 23 summaries are validated, a Probe/Irrelevance 2×2 table is formed, and Fisher exact is available as a standalone check. It is not called by participant recognition. Default alpha and alternative remain unset; minimum eligible-count and policy choices need protocol-owner confirmation. Review PDF: `imprint/reviews/TASK_24_25_REVIEW.pdf` (ignored; responsible person: Jasmine Mo'men). |
+| 25 | Implement additional deception checks | **PARTIAL** | The Part 1 dominant-Irrelevance comparison and Part 2 event-linked RT extraction, anomaly screen, and Initial RT Difference are implemented. Initial RT Difference remains provisional pending approval of grouping, correctness, threshold, and missing-data policies. Review PDF: `imprint/reviews/TASK_24_25_REVIEW.pdf` (ignored; responsible person: Jasmine Mo'men). |
+| 26 | Integrate participant analysis pipeline | **PARTIAL** | `analysis/pipeline.py` composes filtering, epoching, artifact rejection, baseline correction, P300 measurement, grouping and recognition, and its active paths are tested. EOG regression and blink detection are commented out; `calibration_recording` is accepted but ignored and the blink/EOG result fields are unset. Task 30 learned quality remains future work; the pipeline receives an upstream quality boolean. |
+| 27 | Generate participant report | **DONE** | `reporting/participant.py` implements JSON report generation and export, preserving unavailable values and excluding raw EEG and condition truth. Export crashed on a NumPy boolean until the 2026-12-21 fix; save and report-to-study tests now pass. The blink-report test is skipped. |
+| 28 | Implement study-level evaluation | **DONE** | evaluation/study.py reports per-condition outcomes, coverage/missingness, confusion metrics and Wilson intervals. Focused tests: 15 passed. Scientific interpretation remains bounded by the specified binary conditions and provisional synthetic data. |
+| 29 | Inspect ERP Core dataset structure | **DONE** | Pulled `dataset_manifest.json` and `erp_core_dataset_inspection.md`; the report records BIDS 1.10.1 / dataset 1.1.1 and .set/.fdt header reads for 40/40 participants. The report contains a contradictory sentence claiming remaining participants were metadata-only, and documents MNE channel-type mismatches for all 40; resolve the report wording and retain `channels.tsv` as the channel-role source. |
+| 30 | Implement ERP Core source adapter | **PARTIAL** | `data/erp_core/source.py` now defines `ERPCoreSource`, strict BIDS file/sidecar/channel/event checks, an explicit target-only event mapping, and conversion to the shared volts-based `Recording`. No adapter tests exist; MNE is a lazy optional import not declared by package metadata, and the dataset is not present for a current-worktree end-to-end load check. Add tests for unit conversion, event alignment, error paths, and mapping before considering the adapter verified. This does not implement Task 30 learned recording quality. |
+| 31 | Implement ERP Core evaluation transformation | **NOT DONE** | No proxy-label transformation or explicitly labeled output exists. |
+| 32 | Validate Cyton-compatible channel selection | **NOT DONE** | No validated board mapping or physical eye-channel mapping exists. |
+| 33 | Run synthetic end-to-end integration tests | **PARTIAL** | Current synthetic-to-recognition and report/study tests pass; blink, EOG and reaction-time integration tests are skipped. Automated truth-isolation coverage across every persisted artifact remains incomplete. A positive blink model and real montage validation remain absent. |
+| 34 | Persist configuration and code provenance | **PARTIAL** | Recording metadata captures seed/RNG streams, effective config/digest, and generator provenance. `capture_code_revision` and `capture_software_versions` are parsed but have no effect, and analysis-result provenance is not implemented. |
+| 35 | Implement unit and regression tests | **PARTIAL** | Full suite: 484 passed, 22 skipped. The ERP Core adapter and inspector have no tests, and the skipped integrations need tests updated when re-enabled. |
+| 36 | Implement CLI | **NOT DONE** | CLI package contains only an initializer; no command or entry point exists. |
+| 37 | Write complete documentation | **PARTIAL** | README and project memory describe current implementation and limits; full scientific methodology and validated real-data guidance remain incomplete. |
+| 38 | Final validation and completion report | **NOT DONE** | The suite passes with 22 skips. Task 24/25 protocol choices, Task 22/23 real-data validation and the disconnected checks remain open. |
+
+## Verification performed
+
+- 2026-12-21, from `imprint/`, full suite: **484 passed, 22 skipped, 0 failed**.
+- No tests exercise the ERP Core inspector or source adapter. The raw dataset was not loaded.
+- The 800-person and 600-person notebooks were not rerun.
+
+### Prior implementation checks (historical snapshots)
+
+These describe earlier versions of the code, including failures since fixed.
+
+- 2026-12-10: 492 passed, 12 failed (before the recognition interface change). Task 26–28 focused suites: 45, 9 and 15 passed.
+- 2026-12-08 800-person notebook run (synthetic only): all 800 participants analyzed; 384,000 eligible negative blink classifications and no Task 24 triggers; binary TP 182, FN 12, FP 25, TN 168, 13 inconclusive, 96.75% coverage, accuracy 90.44%, precision 87.92%, recall 93.81%, specificity 87.05%, F1 90.77%. This does not validate physical EOG blink detection.
+
+- Historical pre-removal Task 26/27 demonstration: generated a seeded 480-event session and report using the now-removed standalone implementation. That result is not from the current workflow and is not evidence for the notebook run.
+- Historical prior-notebook cohort run: 800 participants × 480 event epochs completed using the saved roster. Each participant had 10 condition-independent Fz artifact bursts rejected at the configured 150 µV peak-to-peak threshold; 470 epochs were accepted and measured, for 8,000 rejected epochs total. Correct interpretations: 542/800 (67.8%). Class counts: Know 142/200, Innocent 123/200, Countermeasures 127/200, Not Attending 150/200. Raw recognition decisions were inconclusive for 169 participants (6 Know, 6 Innocent, 7 Countermeasures, 150 Not Attending); the notebook displays these separately from interpreted flags. One-vs-rest precision/recall/F1: Know 63.1%/71.0%/66.8%; Innocent 74.5%/61.5%/67.4%; Countermeasures 52.7%/63.5%/57.6%; Not Attending 88.8%/75.0%/81.3%. This is synthetic-pattern recovery, not validated condition detection. These results belong to the earlier notebook implementation and do not verify the rebuilt Task 26 workflow.
+- A shorter 100-event run exposed that scheduled recordings ended before the configured final post-event analysis epoch. `required_recording_duration_s()` now includes the configured epoch end in its final-event margin; both shortened and full-session demonstrations ran successfully after the update.
+- The earlier notebook revision was executed from start to finish and its rendered output was saved. That notebook was subsequently rebuilt around Task 26; its previous outputs were removed. The rebuilt notebook received only the one-participant smoke described above, not a full cohort execution. No pytest coverage was added for the notebook or artifact rejection; Task 33 and Task 35 remain separate automated-test tasks.
+- Task 28 implementation was statically reviewed and Python-compiled; no tests were added or run. It permits missing predictions and reports coverage, rejects IDs absent from the cohort, and keeps the condition join in `evaluation/`.
+- Earlier pre-merge full-suite run: **285 passed, 1 failed**. This is not the current merge result.
+- `pipenv run pytest -q tests/test_recognition.py tests/test_bootstrap.py`: **24 passed** (nine recognition cases and 15 bootstrap cases).
+- `pipenv run pytest -q tests/test_bootstrap.py tests/test_config.py`: **42 passed** (15 bootstrap tests and 27 config tests).
+- After restoring Task 18's original equal-count rule: `pipenv run pytest -q tests/test_bootstrap.py tests/test_recognition.py tests/test_config.py`: **51 passed**.
+- `pipenv run pytest -q tests/test_recording.py tests/test_filtering.py tests/test_epoching.py tests/test_baseline.py tests/test_p300.py`: **87 passed**.
+- Task 10 boundary run: `pipenv run pytest -q tests/test_recording.py tests/test_sources.py tests/test_synthetic_events.py tests/test_synthetic_recording_contract.py tests/test_synthetic_p300.py`: **101 passed, 1 failed**. The remaining failure is the source-text assertion described above; its signature assertions pass.
+- `pipenv run pytest -q tests/test_config.py`: **27 passed**.
+- `pipenv run pytest -q tests/test_config.py tests/test_synthetic_p300.py`: **38 passed, 1 failed** on the same source-text assertion.
+- Bootstrap injection smoke check with `PYTHONPATH=src`: **passed**; behavior is covered by the dedicated bootstrap suite.
+- Before the stimulus-ID change, importing `imprint.analysis.data_preparation` was blocked by undefined `P300MeasurementSet` and `EventType`; the imports and grouping logic are now fixed but have not been tested.
+- The current loader accepts `[synthetic_p300]` and default `load_config()` calls; there were no config-loading failures in the current suite. A separate source-provenance test has a stale RNG-stream expectation.
+
+## Highest-priority follow-ups
+
+1. Decide whether to reconnect the blink, EOG and reaction-time checks; re-enable their skipped tests and update the old calls when doing so.
+2. Obtain protocol-owner decisions for Task 24 Fisher alpha/alternative/minimum-data policy and Task 25 RT trial/category/correctness/threshold/missing-data semantics.
+3. Validate Tasks 22–23 with a confirmed montage, real IMPRINT recordings and independent blink reference labels. Add blink/EOG simulation (Task 08) if required.
+4. Add ERP Core adapter tests and a reproducible dataset-load check, and declare `mne`. Check the inspection report's wording about metadata-only participants.
+5. Then address learned quality, hardware/channel validation, the CLI and remaining provenance before final validation.
+
+## Scope caveats
+
+- P300 generation parameters and five-condition response mappings remain provisional simulation assumptions, not validated physiology.
+- The separate 48-level noise/signal/repetition grid and 800-participant experiment design are not implemented by this audit's current features.
+- No dependencies were installed during this audit.

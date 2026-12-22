@@ -1,8 +1,7 @@
-"""Shared, validated representation of a continuous EEG recording.
-
-Signal data is stored in volts with shape ``(channels, samples)``. Creating a
-Recording does not copy the data: it marks the supplied NumPy array read-only.
-Do not change the array through another reference after passing it in.
+"""
+defines the common structure for every EEG recording, whether it comes from the synthetic generator,
+ the public dataset or the real device. It keeps the signal together with its channels, events and extra information.
+  It checks that they all agree, then locks them so no later step can change them by accident.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ from .identifiers import validate_observable_text
 
 
 class ChannelRole(str, Enum):
-    """General purpose channel categories."""
+    """Enum for Channels categories"""
 
     BRAIN = "brain"
     EYE = "eye"
@@ -31,23 +30,28 @@ class ChannelRole(str, Enum):
 
 @dataclass(frozen=True)
 class ChannelInfo:
-    """Name, role, and optional unit for one channel."""
+    """Name, role, and  unit for one channel."""
 
     name: str
     role: ChannelRole
-    unit: str | None = None
+    unit: str | None = None ## Unit is optional
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.name, str) or not self.name.strip():
+    def __post_init__(self) :
+        if not isinstance(self.name, str) or not self.name.strip(): ## Check non-empty Channel name
             raise ValueError("channel.name must be a non-empty string")
-        if not isinstance(self.role, ChannelRole):
+
+        if not isinstance(self.role, ChannelRole): ## Check Channel Role is set
             raise ValueError("channel.role must be a ChannelRole value")
-        validate_observable_text(self.name, field="channel.name")
-        if self.unit is not None and self.unit != "V":
+
+        validate_observable_text(self.name, field="channel.name") ## Reject text that embeds one of the known participant-condition labels.
+
+        if self.unit is not None and self.unit != "V": ## checks that unit is in volts
             raise ValueError("channel.unit must be canonical volts ('V') when specified")
 
 
 _EVALUATION_FIELDS = {
+### Values that should be excluded from the recording as they belong to ground truth
+
     "condition",
     "participant_condition",
     "knowledge_status",
@@ -60,45 +64,47 @@ _EVALUATION_FIELDS = {
 
 
 def _freeze_metadata(value: Any, path: str = "metadata") -> Any:
-    """Validate and recursively freeze metadata values before exposing them."""
+    """Validate and recursively freeze (make them unchangeable) metadata values before exposing them."""
+
     if isinstance(value, Mapping):
-        frozen: dict[Any, Any] = {}
+        frozen: dict = {}
         for key, item in value.items():
-            if isinstance(key, str) and key.casefold() in _EVALUATION_FIELDS:
-                raise ValueError(f"{path} must not contain evaluation-only field {key!r}")
-            if isinstance(key, str):
+            if isinstance(key, str)  :
+                if key.casefold() in _EVALUATION_FIELDS:
+                    raise ValueError(f"{path} must not contain evaluation-only field {key!r}") ## The value can't be from the excluded Values
+
                 validate_observable_text(key, field=f"{path} key")
+
             frozen[key] = _freeze_metadata(item, f"{path}.{key}")
-        return MappingProxyType(frozen)
+        return MappingProxyType(frozen) ## Frozen mapping Type
+
     if isinstance(value, (list, tuple)):
-        return tuple(
-            _freeze_metadata(item, f"{path}[{index}]")
-            for index, item in enumerate(value)
-        )
-    if isinstance(value, (set, frozenset)):
+        local_list = [] ## because tuple is immutable so we can't append anything
+        for index, item in enumerate(value) :
+            local_list.append(_freeze_metadata(item, f"{path}.{index}"))
+        return tuple(local_list) ## Convert the local list into a tuple at the end
+
+    if isinstance(value, (set, frozenset)): # if value already frozen
         return frozenset(_freeze_metadata(item, f"{path}[]") for item in value)
+
     if isinstance(value, str):
         validate_observable_text(value, field=path)
+
     return value
 
 
 @dataclass(frozen=True)
 class Recording:
     """EEG data and its channel, timing, event, and descriptive metadata.
-
-    ``data`` is a real numeric NumPy array shaped ``(channels, samples)`` and
-    measured in volts. The array is not copied; Recording marks it read-only.
-    The metadata mapping is also read-only at its top level. Neither should
-    contain evaluation-only participant labels or ground truth.
     """
 
     data: np.ndarray
     sampling_rate_hz: float
     channels: tuple[ChannelInfo, ...]
-    events: tuple[StimulusEvent, ...] = ()
+    events: tuple[StimulusEvent, ...] = () ## ... Means multiple number of StimulusEvent
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) -> None: ## Run validations
         self._validate_data()
         self._validate_channels()
         self._validate_events()
@@ -126,22 +132,18 @@ class Recording:
             raise ValueError("sampling_rate_hz must be a positive finite number")
 
     def _validate_channels(self) -> None:
-        if not isinstance(self.channels, tuple) or any(
-            not isinstance(channel, ChannelInfo) for channel in self.channels
-        ):
+        if not isinstance(self.channels, tuple) or any(not isinstance(channel, ChannelInfo) for channel in self.channels):
             raise TypeError("channels must be a tuple of ChannelInfo values")
         if self.data.shape[0] != len(self.channels):
             raise ValueError("data channel dimension must match the number of channel metadata entries")
-
         names = [channel.name for channel in self.channels]
         if len(names) != len(set(names)):
             raise ValueError("channel names must be unique")
 
     def _validate_events(self) -> None:
-        if not isinstance(self.events, tuple) or any(
-            not isinstance(event, StimulusEvent) for event in self.events
-        ):
+        if not isinstance(self.events, tuple) or any(not isinstance(event, StimulusEvent) for event in self.events):
             raise TypeError("events must be a tuple of StimulusEvent values")
+
         for event in self.events:
             expected_index = round(event.onset_time_s * float(self.sampling_rate_hz))
             if event.sample_index != expected_index:
@@ -149,6 +151,7 @@ class Recording:
                     f"event sample_index {event.sample_index} does not match onset_time_s "
                     f"at sampling_rate_hz (expected {expected_index})"
                 )
+
             if event.sample_index >= self.data.shape[1]:
                 last_sample = self.data.shape[1] - 1
                 raise ValueError(
@@ -159,8 +162,8 @@ class Recording:
     def _validate_metadata(self) -> None:
         if not isinstance(self.metadata, Mapping):
             raise TypeError("metadata must be a mapping")
-        frozen = _freeze_metadata(self.metadata)
-        object.__setattr__(self, "metadata", frozen)
+        frozen = _freeze_metadata(self.metadata) ## Remember : Validate and freeze
+        object.__setattr__(self, "metadata", frozen) ## the way to set attribute because the class is frozen
 
     @property
     def n_channels(self) -> int:

@@ -121,25 +121,31 @@ def assign_participant_conditions(
     *,
     seed: int,
 ) -> ParticipantCohort:
-    """Assign exact condition counts reproducibly, for evaluation only."""
-    if isinstance(participant_ids, (str, bytes)):
-        raise ValueError("participant_ids must be a sequence of unique IDs")
-    try:
-        ids = tuple(participant_ids)
-    except TypeError as exc:
-        raise ValueError("participant_ids must be a sequence of unique IDs") from exc
-    if not ids or any(not isinstance(value, str) or not value.strip() for value in ids):
-        raise ValueError("participant IDs must be non-empty strings")
-    if len(ids) != len(set(ids)):
-        raise ValueError("participant IDs must be unique")
-    if not isinstance(condition_counts, Mapping) or any(
-        not isinstance(condition, ParticipantCondition) for condition in condition_counts
-    ):
-        raise ValueError("condition_counts must map ParticipantCondition to counts")
-    if isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0:
-        raise ValueError("seed must be a non-negative integer")
+    def _check_Inputs() -> None:
+        """Assign exact condition counts reproducibly, for evaluation only."""
+        if isinstance(participant_ids, (str, bytes)):
+            raise ValueError("participant_ids must be a sequence of unique IDs")
+        try:
+            ids = tuple(participant_ids)
+        except TypeError as exc:
+            raise ValueError("participant_ids must be a sequence of unique IDs") from exc
+        if not ids or any(not isinstance(value, str) or not value.strip() for value in ids):
+            raise ValueError("participant IDs must be non-empty strings")
+        if len(ids) != len(set(ids)):
+            raise ValueError("participant IDs must be unique")
+        if not isinstance(condition_counts, Mapping) or any(
+            not isinstance(condition, ParticipantCondition) for condition in condition_counts
+        ):
+            raise ValueError("condition_counts must map ParticipantCondition to counts")
+        if isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0:
+            raise ValueError("seed must be a non-negative integer")
+
+
+    _check_Inputs()
+    ids = tuple(participant_ids)
 
     counts: dict[ParticipantCondition, int] = {}
+
     for condition in ParticipantCondition:
         count = condition_counts.get(condition, 0)
         if isinstance(count, bool) or not isinstance(count, Integral) or count < 0:
@@ -148,7 +154,12 @@ def assign_participant_conditions(
     if sum(counts.values()) != len(ids):
         raise ValueError("condition counts must sum to the number of participant IDs")
 
-    assignments = [condition for condition in ParticipantCondition for _ in range(counts[condition])]
+    assignments = []
+
+    for condition in ParticipantCondition:
+        for _ in range(counts[condition]):
+            assignments.append(condition)
+
     order = np.random.default_rng(int(seed)).permutation(len(ids))
     participants = tuple(
         Participant(participant_id, assignments[index])

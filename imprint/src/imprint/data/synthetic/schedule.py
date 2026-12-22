@@ -10,7 +10,7 @@ import numpy as np
 
 from ...config import load_config
 from ...config.settings import ImprintConfig, SyntheticSettings
-from .events import EventLabel, StimulusEvent
+from ...core.events import EventLabel, StimulusEvent
 from ...core.identifiers import validate_observable_text
 from .randomness import RNGPlan, validate_seed
 from .p300_generation import response_support_duration_s
@@ -183,7 +183,9 @@ def generate_event_schedule(
         intervals = np.full(max(0, total_events - 1), fixed_interval, dtype=np.float64)
 
     session_end_limit = (
-        experiment.maximum_schedule_duration_seconds
+        experiment.initial_delay_seconds
+        + max(0, experiment.total_trials - 1) * experiment.inter_picture_interval_max_seconds
+        + experiment.picture_duration_ms / 1000.0
         if experiment is not None
         else synthetic_cfg.duration_realized_s
     )

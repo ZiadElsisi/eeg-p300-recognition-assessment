@@ -1,5 +1,7 @@
 # EEG P300 Recognition Assessment
 
+**The main project is Imprint, in [`imprint/`](imprint/README.md).** Its documentation is in [`imprint/docs/`](imprint/docs/README.md). The rest of this page covers the earlier research code at the repository root.
+
 Python research code for preprocessing and analyzing P300 EEG data from the BNCI2014-008 dataset. The repository includes EEG preprocessing, ERP analysis, feature extraction, LDA classification, and subject-dependent and leave-one-subject-out evaluation.
 
 This is an analysis project. It does not currently contain a website, frontend, API backend, application database, or deep-learning model such as EEGNet.
