@@ -23,10 +23,11 @@ venv/
 # Local datasets, caches, and generated preprocessing data
 /data/*
 !/data/.gitkeep
-!/data/train_test_split
 /results/*
-/figures/*
+!/results/.gitkeep
 
+/figures/*
+!/figures/.gitkeep
 
 # Epoch exports (including compressed MNE files)
 *-epo.fif
