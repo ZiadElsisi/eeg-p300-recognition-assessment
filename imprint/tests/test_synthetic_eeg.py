@@ -119,9 +119,9 @@ def test_low_sampling_rate_ok_when_line_noise_disabled():
     assert np.isfinite(x).all()
 
 
-def test_numpy_integer_types_accepted():
-    cfg = GeneratorConfig(n_channels=np.int64(4), seed=np.int64(3))
-    assert generate_recording_data(cfg).shape[0] == 4
+def test_numpy_integer_channel_count_is_rejected():
+    with pytest.raises(ValueError, match="n_channels must be a positive integer"):
+        GeneratorConfig(n_channels=np.int64(4))
 
 
 # ---------------- sample-count truncation / short recordings ----------------

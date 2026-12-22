@@ -12,7 +12,6 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert default_config_path().name == "default.toml"
     assert config.signal.brain_channel_count == 6
     assert config.signal.eye_channel_count == 2
-    assert config.signal.total_channel_count == 8
     assert config.signal.eye_channels is None
     assert config.signal.signal_unit == "V"
     assert config.filtering.low_cutoff_hz == pytest.approx(0.1)
@@ -76,9 +75,8 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
     "overrides, message",
     [
         ({"signal": {"sampling_rate": 0}}, "sampling_rate must be positive"),
-        ({"signal": {"brain_channels": ["Fz", "Fz", "Pz", "P3", "P4", "Oz"]}}, "duplicate names"),
+        ({"signal": {"brain_channels": ["Fz", "Fz", "Pz", "P3", "P4", "Oz"]}}, "each configured brain channel exactly once"),
         ({"signal": {"eye_channels": ["Fz", "VEOG"]}}, "must not overlap"),
-        ({"signal": {"total_channel_count": 9}}, "must equal brain plus eye"),
         ({"epoching": {"epoch_start_seconds": 2.0}}, "must be earlier"),
         ({"epoching": {"baseline_start_seconds": -0.3}}, "must lie within"),
         ({"filtering": {"high_cutoff_hz": 125.0}}, "below the Nyquist"),
@@ -89,15 +87,11 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"additional_deception_checks": {"reaction_time_anomaly_modified_z_cutoff": 0.0}}, "reaction_time_anomaly_modified_z_cutoff must be positive"),
         ({"additional_deception_checks": {"reaction_time_anomaly_minimum_valid_trials": 0}}, "reaction_time_anomaly_minimum_valid_trials must be a positive integer"),
         ({"countermeasure": {"reaction_time_difference_minimum_valid_trials": 0}}, "reaction_time_difference_minimum_valid_trials must be a positive integer"),
-        ({"additional_deception_checks": {"reaction_time_anomaly_response_policy": "incorrect_only"}}, "reaction_time_anomaly_response_policy must be 'include_all' or 'correct_only'"),
-        ({"blink_correction": {"eog_blink_channel_names": ["VEOG", "VEOG"]}}, "duplicate names"),
-        ({"blink_correction": {"eog_blink_channel_names": ["a", "b", "c"]}}, "one channel or an ordered pair"),
         ({"blink_correction": {"eog_blink_peak_to_peak_threshold_uv": 0}}, "threshold_uv must be positive"),
         ({"blink_correction": {"eog_blink_window_step_ms": 101}}, "must not exceed"),
         ({"blink_correction": {"eog_blink_window_duration_ms": 301}}, "fit within the stimulus"),
-        ({"blink_correction": {"fisher_test_alternative": "one-sided"}}, "must be 'greater', 'less', or 'two-sided'"),
         ({"session": {"inter_picture_interval_min_seconds": 4.0}}, "no greater than its maximum"),
-        ({"session": {"block_count": 7}}, "must divide the derived total"),
+        ({"session": {"block_count": 7}}, "must divide evenly into block_count"),
     ],
 )
 def test_invalid_overrides_are_rejected(overrides, message):

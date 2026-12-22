@@ -76,7 +76,7 @@ def test_full_480_event_experiment_fits_picture_and_p300_windows():
     p300_s = response_support_duration_s(config.synthetic_p300)
 
     assert len(recording.events) == config.session.total_trials == 480
-    assert recording.n_channels == config.signal.total_channel_count
+    assert recording.n_channels == config.signal.brain_channel_count + config.signal.eye_channel_count
     assert replay.events == recording.events
     np.testing.assert_array_equal(replay.data, recording.data)
     assert recording.n_samples == ceil(

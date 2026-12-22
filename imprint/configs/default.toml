@@ -9,7 +9,6 @@
 sampling_rate = 250.0              # Hz; PROVISIONAL existing synthetic-generator default.
 brain_channel_count = 6
 eye_channel_count = 2
-total_channel_count = 8
 signal_unit = "V"
 brain_channels = ["Fz", "Cz", "Pz", "P3", "P4", "Oz"]
 primary_p300_channel = "Pz"

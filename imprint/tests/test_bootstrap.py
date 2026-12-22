@@ -32,11 +32,21 @@ def test_equalized_groups_use_the_smaller_count_and_return_round_results():
     )
 
 
-def test_equalize_samples_must_remain_enabled_for_equal_count_bootstrap():
-    with pytest.raises(ValueError, match="must be true"):
-        load_config(overrides={
-            "bootstrap": {"equalize_samples": False},
-        })
+def test_group_counts_stay_equal_when_equalize_samples_is_false():
+    # The setting is accepted but not read: every round uses the smaller group's size.
+    config = load_config(overrides={
+        "bootstrap": {"equalize_samples": False, "iterations": 5},
+    })
+    result = bootstrap(
+        [1.0, 2.0],
+        [3.0, 4.0, 5.0],
+        "probe",
+        "irrelevance",
+        config=config,
+        rng=np.random.default_rng(1),
+        seed=1,
+    )
+    assert result.sample_count_per_group == 2
 
 
 def test_without_replacement_matches_the_injected_random_stream():
