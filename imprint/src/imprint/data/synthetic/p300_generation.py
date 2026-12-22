@@ -117,7 +117,7 @@ def generate_p300_component(
     _validate_inputs()
 
     gains = dict(settings.channel_gains)
-    output = np.zeros((len(channels), int(n_samples)), dtype=np.float64)
+    output = np.zeros((len(channels), int(n_samples)), dtype=np.float64) ## Creates empty Numpy array
     if not events:
         return output
 

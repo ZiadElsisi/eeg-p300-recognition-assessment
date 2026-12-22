@@ -57,8 +57,8 @@ def generate_base_recording(cfg: ConfigInput, *, n_samples: int | None = None) -
 
 def generate_components(
     cfg: ConfigInput, *, seed: int | None = None, participant_id: str | None = None,
-    n_samples: int | None = None,
-) -> dict[str, np.ndarray]:
+    n_samples: int | None = None,) -> dict[str, np.ndarray]:
+
     """Return each signal component separately, in volts."""
     cfg = _synthetic_settings(cfg)
     cfg.validate()
@@ -103,10 +103,9 @@ def generate_recording_data(
             raise ValueError("duration_s must be a positive finite number")
 
         n_samples = math.ceil(float(duration_s) * sampling_rate)
-    data = generate_base_recording(synthetic_cfg, n_samples=n_samples)
-    for comp in generate_components(
-        synthetic_cfg, seed=seed, participant_id=participant_id, n_samples=n_samples
-    ).values():
+    data = generate_base_recording(synthetic_cfg, n_samples=n_samples) ## Create The base Recording Data
+
+    for comp in generate_components(synthetic_cfg, seed=seed, participant_id=participant_id, n_samples=n_samples).values(): # Loop on different Generated Components and add them
         if comp.shape != data.shape:
             raise ValueError(f"component shape {comp.shape} does not match recording shape {data.shape}")
         data += comp
