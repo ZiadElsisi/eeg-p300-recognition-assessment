@@ -16,11 +16,8 @@ from .ground_truth import (
 )
 
 
-def _safe_ratio(
-    numerator: int,
-    denominator: int,
-) -> float | None:
-    """Return None when a metric is undefined."""
+def _safe_ratio(numerator: int, denominator: int) -> float | None:
+    """Return None when a ratio is undefined."""
 
     if denominator == 0:
         return None
@@ -28,32 +25,27 @@ def _safe_ratio(
     return numerator / denominator
 
 
-def _wilson_interval(
-    successes: int,
-    total: int,
-) -> dict | None:
+def _wilson_interval(successes: int, total: int) -> dict | None:
     """Calculate a 95% Wilson confidence interval."""
 
     if total == 0:
         return None
 
+    # Z-score for a 95% confidence interval
     z = 1.959963984540054
+    z_squared = z ** 2
+
     proportion = successes / total
+    denominator = 1 + z_squared / total
 
-    denominator = 1 + z**2 / total
+    # Calculate the center of the interval
+    center = (proportion + z_squared / (2 * total)) / denominator
 
-    center = (
-        proportion + z**2 / (2 * total)
-    ) / denominator
+    # Calculate the margin of error
+    variance = proportion * (1 - proportion) / total
+    adjustment = z_squared / (4 * total ** 2)
 
-    margin = (
-        z
-        * sqrt(
-            proportion * (1 - proportion) / total
-            + z**2 / (4 * total**2)
-        )
-        / denominator
-    )
+    margin = z * sqrt(variance + adjustment) / denominator
 
     return {
         "lower": max(0.0, center - margin),
@@ -76,46 +68,112 @@ def _empty_counts() -> dict:
 
 
 def _summarize_counts(counts: dict) -> dict:
-    """Add outcome rates with explicit denominators."""
+    """Calculate participant outcome counts and rates."""
 
     total = counts["total"]
-
     analysed = total - counts["missing"]
+    conclusive = counts["recognise"] + counts["not_recognise"]
 
-    conclusive = (
-        counts["recognise"]
-        + counts["not_recognise"]
+    summary = counts.copy()
+
+    summary["analysed"] = analysed
+    summary["conclusive"] = conclusive
+    summary["analysis_coverage"] = _safe_ratio(analysed, total)
+    summary["conclusive_rate"] = _safe_ratio(conclusive, total)
+
+    # Calculate the rate of each outcome
+    outcomes = [
+        "recognise",
+        "not_recognise",
+        "inconclusive",
+        "unresolved",
+        "missing",
+    ]
+
+    for outcome in outcomes:
+        summary[f"{outcome}_rate"] = _safe_ratio(
+            counts[outcome], total
+        )
+
+    # Only analysed participants can require investigation
+    summary["investigation_rate"] = _safe_ratio(
+        counts["investigation_required"], analysed
     )
 
+    return summary
+
+
+def _calculate_binary_metrics(condition_counts: dict) -> dict:
+    """Calculate binary metrics for KNOWING and INNOCENT participants."""
+
+    knowing = condition_counts[ParticipantCondition.KNOWING]
+    innocent = condition_counts[ParticipantCondition.INNOCENT]
+
+    # Confusion matrix
+    tp = knowing["recognise"]
+    fn = knowing["not_recognise"]
+    tn = innocent["not_recognise"]
+    fp = innocent["recognise"]
+
+    # Total participants and conclusive decisions
+    binary_total = knowing["total"] + innocent["total"]
+    conclusive_total = tp + tn + fp + fn
+
+    # Track participants without a conclusive decision
+    binary_inconclusive = (
+        knowing["inconclusive"] + innocent["inconclusive"]
+    )
+
+    binary_unresolved = (
+        knowing["unresolved"] + innocent["unresolved"]
+    )
+
+    binary_missing = knowing["missing"] + innocent["missing"]
+
     return {
-        **counts,
-        "analysed": analysed,
-        "conclusive": conclusive,
-        "analysis_coverage": _safe_ratio(
-            analysed, total
-        ),
-        "conclusive_rate": _safe_ratio(
-            conclusive, total
-        ),
-        "recognise_rate": _safe_ratio(
-            counts["recognise"], total
-        ),
-        "not_recognise_rate": _safe_ratio(
-            counts["not_recognise"], total
+        "total_participants": binary_total,
+        "conclusive_participants": conclusive_total,
+        "inconclusive_participants": binary_inconclusive,
+        "unresolved_participants": binary_unresolved,
+        "missing_participants": binary_missing,
+
+        "confusion_matrix": {
+            "tp": tp,
+            "tn": tn,
+            "fp": fp,
+            "fn": fn,
+        },
+
+        # Classification metrics use conclusive decisions only
+        "accuracy": _safe_ratio(tp + tn, conclusive_total),
+        "sensitivity": _safe_ratio(tp, tp + fn),
+        "specificity": _safe_ratio(tn, tn + fp),
+        "precision": _safe_ratio(tp, tp + fp),
+        "f1_score": _safe_ratio(2 * tp, 2 * tp + fp + fn),
+        "false_positive_rate": _safe_ratio(fp, fp + tn),
+        "false_negative_rate": _safe_ratio(fn, fn + tp),
+
+        # Coverage and non-conclusive outcome rates
+        "conclusive_coverage": _safe_ratio(
+            conclusive_total, binary_total
         ),
         "inconclusive_rate": _safe_ratio(
-            counts["inconclusive"], total
+            binary_inconclusive, binary_total
         ),
         "unresolved_rate": _safe_ratio(
-            counts["unresolved"], total
+            binary_unresolved, binary_total
         ),
         "missing_rate": _safe_ratio(
-            counts["missing"], total
+            binary_missing, binary_total
         ),
-        "investigation_rate": _safe_ratio(
-            counts["investigation_required"],
-            analysed,
-        ),
+
+        # 95% confidence intervals
+        "confidence_intervals_95": {
+            "accuracy": _wilson_interval(tp + tn, conclusive_total),
+            "sensitivity": _wilson_interval(tp, tp + fn),
+            "specificity": _wilson_interval(tn, tn + fp),
+            "precision": _wilson_interval(tp, tp + fp),
+        },
     }
 
 
@@ -123,62 +181,56 @@ def evaluate_study(
     results: Iterable[ParticipantAnalysisResult],
     cohort: ParticipantCohort,
 ) -> dict:
-    """Compare participant outcomes with evaluation-only truth.
+    """Compare participant recognition outcomes with ground truth.
 
-    Binary metrics are restricted to KNOWING and INNOCENT
-    participants with conclusive recognition decisions.
+    Binary metrics are calculated only for KNOWING and INNOCENT
+    participants with conclusive decisions.
 
-    Other conditions are reported descriptively.
+    Other conditions are summarized separately.
     """
 
     if not isinstance(cohort, ParticipantCohort):
-        raise TypeError(
-            "cohort must be a ParticipantCohort instance"
-        )
+        raise TypeError("cohort must be a ParticipantCohort instance")
 
-    truth_by_id = {
-        participant.participant_id: participant.condition
-        for participant in cohort.participants
-    }
+    # Collect valid participant IDs
+    participant_ids = set()
 
+    for participant in cohort.participants:
+        participant_ids.add(participant.participant_id)
+
+    # Validate and organize results by participant ID
     results_by_id = {}
 
     for result in results:
-
-        if not isinstance(
-            result, ParticipantAnalysisResult
-        ):
+        if not isinstance(result, ParticipantAnalysisResult):
             raise TypeError(
-                "results must contain "
-                "ParticipantAnalysisResult instances"
+                "results must contain ParticipantAnalysisResult instances"
             )
 
         participant_id = result.participant_id
 
-        if participant_id not in truth_by_id:
+        if participant_id not in participant_ids:
             raise ValueError(
                 f"Unknown participant ID: {participant_id}"
             )
 
         if participant_id in results_by_id:
             raise ValueError(
-                f"Duplicate participant result: "
-                f"{participant_id}"
+                f"Duplicate participant result: {participant_id}"
             )
 
         results_by_id[participant_id] = result
 
+    # Initialize overall and condition-specific counters
     overall_counts = _empty_counts()
-
-    condition_counts = {
-        condition: _empty_counts()
-        for condition in ParticipantCondition
-    }
-
+    condition_counts = {}
     participant_outcomes = []
 
-    for participant in cohort.participants:
+    for condition in ParticipantCondition:
+        condition_counts[condition] = _empty_counts()
 
+    # Evaluate each participant in the cohort
+    for participant in cohort.participants:
         participant_id = participant.participant_id
         condition = participant.condition
 
@@ -195,12 +247,10 @@ def evaluate_study(
             recognition = result.recognition
             decision = recognition.result
 
-            investigation_required = (
-                recognition.investigation_required
-            )
-
+            investigation_required = recognition.investigation_required
             recognition_rate = recognition.recognition_rate
 
+            # Determine the participant outcome
             if decision is RecognitionDecision.RECOGNISE:
                 outcome = "recognise"
 
@@ -215,157 +265,42 @@ def evaluate_study(
 
             else:
                 raise ValueError(
-                    f"Unsupported recognition decision: "
-                    f"{decision!r}"
+                    f"Unsupported recognition decision: {decision!r}"
                 )
 
             if decision is not None:
                 decision_value = decision.value
 
-        for counts in (
-            overall_counts,
-            condition_counts[condition],
-        ):
+        # Update both overall and condition-specific counters
+        for counts in (overall_counts, condition_counts[condition]):
             counts["total"] += 1
             counts[outcome] += 1
 
             if investigation_required is True:
                 counts["investigation_required"] += 1
 
+        # Store individual participant outcomes
         participant_outcomes.append({
             "participant_id": participant_id,
             "condition": condition.value,
             "outcome": outcome,
             "decision": decision_value,
             "recognition_rate": recognition_rate,
-            "investigation_required": (
-                investigation_required
-            ),
+            "investigation_required": investigation_required,
         })
 
-    knowing = condition_counts[
-        ParticipantCondition.KNOWING
-    ]
+    # Generate a summary for each participant condition
+    by_condition = {}
 
-    innocent = condition_counts[
-        ParticipantCondition.INNOCENT
-    ]
+    for condition, counts in condition_counts.items():
+        by_condition[condition.value] = _summarize_counts(counts)
 
-    tp = knowing["recognise"]
-    fn = knowing["not_recognise"]
-
-    tn = innocent["not_recognise"]
-    fp = innocent["recognise"]
-
-    binary_total = knowing["total"] + innocent["total"]
-
-    conclusive_total = tp + tn + fp + fn
-
-    binary_inconclusive = (
-        knowing["inconclusive"]
-        + innocent["inconclusive"]
-    )
-
-    binary_unresolved = (
-        knowing["unresolved"]
-        + innocent["unresolved"]
-    )
-
-    binary_missing = (
-        knowing["missing"]
-        + innocent["missing"]
-    )
-
-    binary_metrics = {
-        "total_participants": binary_total,
-        "conclusive_participants": conclusive_total,
-        "inconclusive_participants": binary_inconclusive,
-        "unresolved_participants": binary_unresolved,
-        "missing_participants": binary_missing,
-
-        "confusion_matrix": {
-            "tp": tp,
-            "tn": tn,
-            "fp": fp,
-            "fn": fn,
-        },
-
-        "accuracy": _safe_ratio(
-            tp + tn, conclusive_total
-        ),
-
-        "sensitivity": _safe_ratio(
-            tp, tp + fn
-        ),
-
-        "specificity": _safe_ratio(
-            tn, tn + fp
-        ),
-
-        "precision": _safe_ratio(
-            tp, tp + fp
-        ),
-
-        "f1_score": _safe_ratio(
-            2 * tp, 2 * tp + fp + fn
-        ),
-
-        "false_positive_rate": _safe_ratio(
-            fp, fp + tn
-        ),
-
-        "false_negative_rate": _safe_ratio(
-            fn, fn + tp
-        ),
-
-        "conclusive_coverage": _safe_ratio(
-            conclusive_total, binary_total
-        ),
-
-        "inconclusive_rate": _safe_ratio(
-            binary_inconclusive, binary_total
-        ),
-
-        "unresolved_rate": _safe_ratio(
-            binary_unresolved, binary_total
-        ),
-
-        "missing_rate": _safe_ratio(
-            binary_missing, binary_total
-        ),
-
-        "confidence_intervals_95": {
-            "accuracy": _wilson_interval(
-                tp + tn, conclusive_total
-            ),
-            "sensitivity": _wilson_interval(
-                tp, tp + fn
-            ),
-            "specificity": _wilson_interval(
-                tn, tn + fp
-            ),
-            "precision": _wilson_interval(
-                tp, tp + fp
-            ),
-        },
-    }
-
+    # Build the final study report
     return {
         "schema_version": 1,
-
         "cohort_seed": int(cohort.seed),
-
-        "overall": _summarize_counts(
-            overall_counts
-        ),
-
-        "by_condition": {
-            condition.value: _summarize_counts(counts)
-            for condition, counts
-            in condition_counts.items()
-        },
-
-        "binary_evaluation": binary_metrics,
-
+        "overall": _summarize_counts(overall_counts),
+        "by_condition": by_condition,
+        "binary_evaluation": _calculate_binary_metrics(condition_counts),
         "participant_outcomes": participant_outcomes,
     }
