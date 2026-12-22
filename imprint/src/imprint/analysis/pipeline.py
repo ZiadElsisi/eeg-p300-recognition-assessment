@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from numpy.random import Generator
+
 from ..config.settings import ImprintConfig
 from ..core.recording import Recording
 from ..data.synthetic.randomness import participant_rng
@@ -29,16 +31,15 @@ from .bootstrap import bootstrap, evaluate_bootstrap
 from .results import (
     BootstrapResult,
     CheckResult,
+    ParticipantAnalysisResult,
+    RecognitionDecision,
     RecognitionResult,
 )
 from .recognition import (
     evaluate_attention,
     calculate_recognition_decision,
 )
-from .results import (
-    ParticipantAnalysisResult,
-    RecognitionDecision,
-)
+
 
 class ParticipantAnalysisPipeline:
     """Coordinate processing and analysis for one recording."""
@@ -120,17 +121,20 @@ class ParticipantAnalysisPipeline:
     #     model = EOGRegression.fit(calibration_recording, config=self.config)
     #     return model.transform(recording)
 
+    def _seed_and_rng(self, participant_id: str, stream: str) -> tuple[int, Generator]:
+        """Keep a separate reproducible random stream for each analysis step."""
+        seed = self.config.reproducibility.default_seed
+        return seed, participant_rng(seed, participant_id, stream)
+
     def preprocess(
-            self,
-            recording: Recording,
-            *,
-            calibration_recording: Recording | None = None,
+        self,
+        recording: Recording,
+        *,
+        calibration_recording: Recording | None = None,
     ) -> ArtifactRejectionResult:
         """Filter, epoch and reject artifacts without EOG regression."""
 
-        filtered = EEGFilter(
-            self.config.filtering
-        ).transform(recording)
+        filtered = EEGFilter(self.config.filtering).transform(recording)
 
         # Previously this stage applied the optional EOG regression model:
         # corrected_recording = self.apply_eog_regression(
@@ -139,17 +143,13 @@ class ParticipantAnalysisPipeline:
         # )
         # filtered = EEGFilter(self.config.filtering).transform(corrected_recording)
 
-        epochs = EEGEpoching(
-            self.config.epoching
-        ).transform(filtered)
+        epochs = EEGEpoching(self.config.epoching).transform(filtered)
 
-        return ArtifactRejection(
-            self.config
-        ).transform(epochs)
+        return ArtifactRejection(self.config).transform(epochs)
 
     def _measure_accepted_epochs(
-            self,
-            epochs: EpochBatch,
+        self,
+        epochs: EpochBatch,
     ) -> P300MeasurementSet:
         """Measure P300 using accepted epochs only."""
 
@@ -159,20 +159,15 @@ class ParticipantAnalysisPipeline:
                 exclusions=(),
             )
 
-        corrected_epochs = BaselineCorrection(
-            self.config.epoching
-        ).transform(epochs)
+        corrected_epochs = BaselineCorrection(self.config.epoching).transform(epochs)
 
-        return measure_p300(
-            corrected_epochs,
-            self.config,
-        )
+        return measure_p300(corrected_epochs, self.config)
 
     def measure(
-            self,
-            recording: Recording,
-            *,
-            calibration_recording: Recording | None = None,
+        self,
+        recording: Recording,
+        *,
+        calibration_recording: Recording | None = None,
     ) -> P300MeasurementSet:
         """Preprocess and measure P300; calibration is currently ignored."""
 
@@ -182,9 +177,8 @@ class ParticipantAnalysisPipeline:
             # calibration_recording=calibration_recording,
         )
 
-        return self._measure_accepted_epochs(
-            rejection.accepted
-        )
+        return self._measure_accepted_epochs(rejection.accepted)
+
     def prepare_amplitudes(
         self,
         measurements: P300MeasurementSet,
@@ -199,30 +193,21 @@ class ParticipantAnalysisPipeline:
         return data_preparation(measurements)
 
     def run_primary_bootstrap(
-            self,
-            probe_amplitudes: list[float],
-            irrelevant_amplitudes: list[float],
-            *,
-            participant_id: str,
+        self,
+        probe_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        *,
+        participant_id: str,
     ) -> BootstrapResult | None:
         """Run the primary recognition bootstrap."""
 
-        if (
-            len(probe_amplitudes)
-            < self.config.bootstrap.minimum_probe_epochs
-        ):
+        if len(probe_amplitudes) < self.config.bootstrap.minimum_probe_epochs:
             return None
 
         if not irrelevant_amplitudes:
             return None
 
-        seed = self.config.reproducibility.default_seed
-
-        rng = participant_rng(
-            seed,
-            participant_id,
-            "primary_bootstrap",
-        )
+        seed, rng = self._seed_and_rng(participant_id, "primary_bootstrap")
 
         return bootstrap(
             first_amplitudes=probe_amplitudes,
@@ -235,11 +220,11 @@ class ParticipantAnalysisPipeline:
         )
 
     def run_attention_check(
-            self,
-            target_amplitudes: list[float],
-            irrelevant_amplitudes: list[float],
-            *,
-            participant_id: str,
+        self,
+        target_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        *,
+        participant_id: str,
     ) -> CheckResult:
         """Evaluate participant attention."""
 
@@ -251,12 +236,7 @@ class ParticipantAnalysisPipeline:
                 reason="Insufficient data for attention evaluation.",
             )
 
-        seed = self.config.reproducibility.default_seed
-        rng = participant_rng(
-            seed,
-            participant_id,
-            "attention",
-        )
+        seed, rng = self._seed_and_rng(participant_id, "attention")
 
         return evaluate_attention(
             target_amplitudes,
@@ -267,24 +247,18 @@ class ParticipantAnalysisPipeline:
         )
 
     def run_recognition(
-            self,
-            probe_amplitudes: list[float],
-            irrelevant_amplitudes: list[float],
-            irrelevant_dict: dict[str, list[float]],
-            target_amplitudes: list[float],
-            recording_quality: bool,
-            *,
-            participant_id: str,
+        self,
+        probe_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        irrelevant_dict: dict[str, list[float]],
+        target_amplitudes: list[float],
+        recording_quality: bool,
+        *,
+        participant_id: str,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
-        seed = self.config.reproducibility.default_seed
-
-        rng = participant_rng(
-            seed,
-            participant_id,
-            "recognition",
-        )
+        seed, rng = self._seed_and_rng(participant_id, "recognition")
 
         return calculate_recognition_decision(
             probe_amplitudes=probe_amplitudes,
@@ -333,10 +307,7 @@ class ParticipantAnalysisPipeline:
     ) -> ParticipantAnalysisResult:
         """Analyze a participant without EOG regression or blink detection."""
 
-        self._validate_participant(
-            recording,
-            participant_id,
-        )
+        self._validate_participant(recording, participant_id)
 
         if not isinstance(recording_quality, bool):
             raise TypeError("recording_quality must be a boolean")
@@ -351,9 +322,7 @@ class ParticipantAnalysisPipeline:
             # calibration_recording=calibration_recording,
         )
 
-        measurements = self._measure_accepted_epochs(
-            rejection.accepted
-        )
+        measurements = self._measure_accepted_epochs(rejection.accepted)
 
         # Group valid P300 amplitudes.
         probe, target, irrelevant, irrelevant_dict = (
