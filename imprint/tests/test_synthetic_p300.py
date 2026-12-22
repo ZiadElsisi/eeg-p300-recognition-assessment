@@ -291,6 +291,11 @@ def test_source_composes_background_and_p300_and_keeps_p300_optional(config):
     assert "condition" not in with_p300.metadata
 
 
+def test_source_rejects_a_p300_profile_without_events(config):
+    with pytest.raises(ValueError, match="p300_profile needs events"):
+        SyntheticDataSource(config, p300_profile=P300ResponseProfile(8.0, 2.0, 8.0))
+
+
 def test_evaluation_runner_maps_all_five_conditions_without_metadata_leak(config):
     ids = ("P-K", "P-I", "P-C", "P-A", "P-B")
     conditions = tuple(ParticipantCondition)

@@ -303,7 +303,7 @@ Generates reproducible fake EEG for testing. Amplitudes are provisional model se
 
 | API | What it does |
 |---|---|
-| `SyntheticDataSource(config=None, *, events=(), participant_id=None, recording_id=None, seed=None, p300_profile=None)` | A `DataSource` producing one synthetic `Recording`. |
+| `SyntheticDataSource(config=None, *, events=(), participant_id=None, recording_id=None, seed=None, p300_profile=None)` | A `DataSource` producing one synthetic `Recording`. A `p300_profile` without `events` raises `ValueError`. |
 | `.load() -> Recording` | Six brain and two eye channels of background noise, plus P300 responses if a profile is given. Metadata records the seed, random streams and effective config. Without `eye_channels` configured, the eye channels are named `EYE_HORIZONTAL` and `EYE_VERTICAL`. |
 
 Internal: `_channel_metadata`, `_load`.
