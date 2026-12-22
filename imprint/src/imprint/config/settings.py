@@ -1,9 +1,7 @@
 """
-This file reads  [default.Toml] and extracts all its sections and values.
-It then checks that every expected section and value is present, with nothing missing or unknown.
-Next, it creates a settings object for each section.
- Finally, it wraps all of them in a single ImprintConfig object and returns it to the rest of the system
-
+This file describes what a valid setting looks like.
+ It defines one settings class for each section of the file, such as the filter,
+  the epochs, the bootstrap and the session. Each class lists the values it needs and the rules they must follow
 """
 from __future__ import annotations
 from dataclasses import asdict, dataclass
