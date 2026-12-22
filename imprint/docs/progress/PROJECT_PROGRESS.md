@@ -1,0 +1,111 @@
+# Imprint project progress
+
+**Scope:** the current state of Imprint only, not the older research code at the repository root. If this document and the code disagree, the code is right.
+
+**Last updated:** 2026-12-22
+
+| Looking for | Go to |
+|---|---|
+| What each module and API does | [API_REFERENCE.md](../API_REFERENCE.md) |
+| Status of the 38 tasks | [TASK_AUDIT.md](TASK_AUDIT.md) |
+| What changed and when, and past test runs | [CHANGELOG.md](CHANGELOG.md) |
+| Turning switched-off checks back on | [reenabling-checks.md](../guides/reenabling-checks.md) |
+| Installing and configuring | [Imprint README](../../README.md) |
+
+## Current status
+
+Imprint is a Python package for a P300 Concealed Information Test (CIT). It takes a continuous EEG recording, measures P300 responses, decides whether the participant recognises the Probe item, and compares decisions with separately stored participant conditions.
+
+| Area | State |
+|---|---|
+| Synthetic EEG, P300 and event schedules | Working; the signal model is provisional |
+| Filtering, epoching, artifact rejection, baseline, P300 measurement | Working in the pipeline |
+| Recognition: Probe count, quality, attention, Irrelevance and main bootstrap checks | Working in the pipeline |
+| Participant JSON report and study evaluation | Working |
+| EOG regression, blink checks, reaction-time checks | Code exists, but the pipeline does not use them |
+| ERP Core P3 source adapter | Written, no tests; the raw dataset is not in the project |
+| Command line, hardware input, learned recording quality, blink simulation | Not started |
+
+**Latest test run (2026-12-23):** 479 passed, 22 skipped, 0 failed. The skipped tests cover the blink (10), reaction-time (10) and EOG (2) features that are switched off.
+
+**Results so far are synthetic only.** The latest 600-participant run (2026-12-11, sampling with replacement) reached 85.29% accuracy over 272 conclusive Knows / Does-not-know participants, with 28 inconclusive. It does not show how Imprint performs on real EEG. The full figures are in the changelog.
+
+## How data flows
+
+```mermaid
+flowchart LR
+  T[configs/default.toml] --> C[Validated ImprintConfig]
+  P[Participant conditions] --> E[Evaluation: response profile]
+  C --> Sch[Event schedule]
+  Sch --> S[SyntheticDataSource]
+  E -->|numbers only, no condition| S
+  S --> R[Recording]
+  R --> F[Filter] --> Ep[Epoch] --> Art[Reject artifacts] --> B[Baseline] --> M[Measure P300]
+  M --> D[Group by stimulus] --> Rec[Recognition decision]
+  Rec --> Rep[Participant report]
+  Rec --> St[Study evaluation]
+  P --> St
+```
+
+- The schedule is created first, and the recording length is calculated from it. Calls without events use `[synthetic].duration_s`.
+- The participant's condition stays in the evaluation layer. Only numeric amplitudes reach the signal generator.
+- Study evaluation joins results to conditions by participant ID, after analysis is finished.
+
+## Design rules
+
+| Rule | Why and what it means |
+|---|---|
+| Signals are in volts, shaped `(channels, samples)`. | Every source and processing step shares the `Recording` contract. |
+| New sources implement `DataSource._load()` and return a `Recording`. | The analysis code then works with any source. |
+| Settings come only from `ImprintConfig`. | Pass the loaded config in; do not read configuration files or define defaults elsewhere. |
+| Participant conditions live only in `evaluation/`. | Condition words are rejected in IDs, channel names and metadata. The check cannot recognise codes or aliases that do not contain a known condition word. |
+| Schedules accept a participant ID, never a `Participant` object. | This keeps the condition out of event records. |
+| The `Recording` array is read-only but not copied. | Do not change the original array after handing it over. |
+| Synthetic P300 is off unless a response profile is given. | It is a controlled test signal, not validated physiology. |
+| `EYE_HORIZONTAL` and `EYE_VERTICAL` are placeholder names. | The physical eye channels have not been decided. |
+
+**To add a setting,** update `configs/default.toml`, its dataclass in `config/settings.py`, the parser in `config/loader.py`, the tests and the code that uses it. Say in the TOML comment whether the value is approved, provisional or unresolved.
+
+## Known limitations
+
+**Scientific**
+- Nothing has been validated on real Imprint recordings.
+- The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, and no blink simulation.
+- The pipeline is told whether recording quality is acceptable; it does not work it out.
+- Blink detector settings (100 ms window, 25 ms step, above 100 µV) are preliminary. The EOG montage, polarity and reference labels are unknown.
+- The Fisher test's significance level and direction are unset, so a large blink difference returns `CONFIGURATION_UNRESOLVED`. One eligible trial per group is currently enough to run it.
+- Reaction-time rules are proposals awaiting approval from the protocol owner.
+
+**Software**
+- These settings are loaded but no code outside `config/` uses them:
+  - `[signal]`: `eye_device_inputs`
+  - `[bootstrap]`: `comparison_groups`, `equalize_samples`
+  - `[countermeasure]`: `irrelevance_comparison_threshold`, `compare_against_remaining_irrelevance`, `deception_flag_on_detection`
+  - `[reproducibility]`: `capture_effective_config`, `capture_code_revision`, `capture_software_versions`, `capture_source_identity`
+  - `[evaluation]`: `keep_proxy_labels_explicit`
+  - `[reporting]`: `output_directory`, `format`
+- `mne`, which the ERP Core adapter needs, is not declared in `pyproject.toml`.
+- The 600- and 800-participant notebooks will regenerate their cached recordings on the next run, because removing `total_channel_count` changed the cache fingerprint.
+- The repository's main `README.md` names `default.yaml`; the real file is `configs/default.toml`.
+
+## Next work
+
+This is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AUDIT.md).
+
+| Work | What it needs |
+|---|---|
+| Decide whether to reconnect the blink, EOG and reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
+| Validate blink ratios (Task 23) | EOG montage, reference and polarity; blind-labelled Imprint recordings; one rule for Probe and Irrelevance |
+| Settle the blink countermeasure policy (Task 24) | Fisher significance level, direction and minimum trials from the protocol |
+| Approve the reaction-time rules (Task 25) | Trial choice, correctness, thresholds, missing data and the effect on the decision; then real response data |
+| Add blink and eye-artifact simulation (Task 08) | Timing, amplitudes and eye-channel behaviour |
+| Test the ERP Core adapter (Task 30) | Unit, alignment and error tests, a dataset load check, and `mne` declared |
+| Add recording-quality assessment (Task 30) | Blind quality labels and a model validated by participant. Do not train it on conditions or recognition results |
+| Extend artifact-rejection tests (Task 35) | Exact-threshold and channel-selection cases |
+| Finish provenance (Task 34) and the command line (Task 36) | Save the config and code version with analysis results |
+| Define the 48-level signal, noise and repetition study | Keep it separate from the five participant conditions |
+
+## Development environment
+
+- Python 3.11 or newer. Imprint's own dependencies are NumPy and SciPy, plus pytest for testing (`pyproject.toml`).
+- The `Pipfile` at the repository root sets up the shared environment. Commands are in [AGENTS.md](../../AGENTS.md).

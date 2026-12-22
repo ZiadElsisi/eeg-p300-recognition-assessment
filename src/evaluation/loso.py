@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 import mne  # imported lazily so the unit tests do not need MNE
 
-from Utility.config import LABELS
 from src.models.LDA_pipeline import EEGClassifier, EvaluationReporter
 from sklearn.model_selection import LeaveOneGroupOut
 from src.Utility.config import (
@@ -15,6 +14,7 @@ from src.Utility.config import (
     METRICS,
     RESULT_DIR,
     CLASSIFICATION_THRESHOLD,
+    LABELS,
 )
 
 

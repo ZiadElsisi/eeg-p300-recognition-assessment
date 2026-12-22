@@ -64,7 +64,7 @@ def response_profile_for_condition(
     )
 
 
-def generate_synthetic_cohort(
+def generate_recordings_for_cohort(
     config: ImprintConfig,
     cohort: ParticipantCohort,
     events_by_participant: Mapping[str, tuple[StimulusEvent, ...]] | None = None,
@@ -119,4 +119,4 @@ def generate_synthetic_cohort(
     return recordings
 
 
-__all__ = ["generate_synthetic_cohort", "response_profile_for_condition"]
+__all__ = ["generate_recordings_for_cohort", "response_profile_for_condition"]

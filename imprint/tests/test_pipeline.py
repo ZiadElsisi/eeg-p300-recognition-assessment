@@ -13,6 +13,7 @@ from imprint.core.recording import (
     ChannelRole,
 )
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
+from imprint.data.synthetic.randomness import participant_rng
 from imprint.analysis.bootstrap import evaluate_bootstrap
 from imprint.analysis.results import RecognitionDecision
 from imprint.analysis.results import ParticipantAnalysisResult
@@ -245,17 +246,12 @@ def test_recognition_positive():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.RECOGNISE
     assert result.recognition_rate == 1.0
     assert result.investigation_required is False
-    assert result.blink_countermeasure_result is not None
-    assert (
-        result.blink_countermeasure_result.status
-        is BlinkCountermeasureStatus.NOT_TRIGGERED
-    )
+    assert result.blink_countermeasure_result is None
 
 
 def test_recognition_negative():
@@ -271,7 +267,6 @@ def test_recognition_negative():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.NOT_RECOGNISE
@@ -292,7 +287,6 @@ def test_recognition_inconclusive_failed_attention():
         target_amplitudes=[1e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -313,7 +307,6 @@ def test_recognition_inconclusive_poor_recording_quality():
         target_amplitudes=[12e-6] * 10,
         recording_quality=False,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -334,7 +327,6 @@ def test_recognition_inconclusive_insufficient_probes():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(probe_count=5),
     )
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
@@ -357,7 +349,6 @@ def test_participant_analysis_result():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     measurements = P300MeasurementSet(
@@ -391,7 +382,6 @@ def test_participant_result_rejects_mixed_participants():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     measurement = P300Measurement(
@@ -438,7 +428,6 @@ def test_participant_result_rejects_mixed_exclusions():
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     exclusion = P300Exclusion(
@@ -581,14 +570,11 @@ def test_prepare_amplitudes_ignores_exclusions():
 
 def test_participant_rng_is_reproducible():
     pipeline = ParticipantAnalysisPipeline(load_config())
+    seed = pipeline.config.reproducibility.default_seed
 
-    rng1 = pipeline._create_participant_rng(
-        "P001", "recognition"
-    )
+    rng1 = participant_rng(seed, "P001", "recognition")
 
-    rng2 = pipeline._create_participant_rng(
-        "P001", "recognition"
-    )
+    rng2 = participant_rng(seed, "P001", "recognition")
 
     np.testing.assert_array_equal(
         rng1.random(10),
@@ -598,14 +584,11 @@ def test_participant_rng_is_reproducible():
 
 def test_participant_rng_isolated_between_participants():
     pipeline = ParticipantAnalysisPipeline(load_config())
+    seed = pipeline.config.reproducibility.default_seed
 
-    rng1 = pipeline._create_participant_rng(
-        "P001", "recognition"
-    )
+    rng1 = participant_rng(seed, "P001", "recognition")
 
-    rng2 = pipeline._create_participant_rng(
-        "P002", "recognition"
-    )
+    rng2 = participant_rng(seed, "P002", "recognition")
 
     assert not np.array_equal(
         rng1.random(10),
@@ -615,14 +598,11 @@ def test_participant_rng_isolated_between_participants():
 
 def test_participant_rng_isolated_between_streams():
     pipeline = ParticipantAnalysisPipeline(load_config())
+    seed = pipeline.config.reproducibility.default_seed
 
-    rng1 = pipeline._create_participant_rng(
-        "P001", "recognition"
-    )
+    rng1 = participant_rng(seed, "P001", "recognition")
 
-    rng2 = pipeline._create_participant_rng(
-        "P001", "attention"
-    )
+    rng2 = participant_rng(seed, "P001", "attention")
 
     assert not np.array_equal(
         rng1.random(10),
@@ -632,18 +612,13 @@ def test_participant_rng_isolated_between_streams():
 
 def test_participant_rng_is_order_independent():
     pipeline = ParticipantAnalysisPipeline(load_config())
+    seed = pipeline.config.reproducibility.default_seed
 
-    first = pipeline._create_participant_rng(
-        "P001", "recognition"
-    ).random(10)
+    first = participant_rng(seed, "P001", "recognition").random(10)
 
-    pipeline._create_participant_rng(
-        "P002", "recognition"
-    ).random(10)
+    participant_rng(seed, "P002", "recognition").random(10)
 
-    second = pipeline._create_participant_rng(
-        "P001", "recognition"
-    ).random(10)
+    second = participant_rng(seed, "P001", "recognition").random(10)
 
     np.testing.assert_array_equal(first, second)
 
@@ -708,7 +683,6 @@ def test_recognition_is_reproducible_per_participant():
         target,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     pipeline.run_recognition(
@@ -718,7 +692,6 @@ def test_recognition_is_reproducible_per_participant():
         target,
         recording_quality=True,
         participant_id="P002",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     second = pipeline.run_recognition(
@@ -728,11 +701,11 @@ def test_recognition_is_reproducible_per_participant():
         target,
         recording_quality=True,
         participant_id="P001",
-        blink_ratio_result=_make_blink_ratio_result(),
     )
 
     assert first == second
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 @pytest.mark.parametrize(
     "case, expected_status, expected_decision",
     [
@@ -1022,6 +995,7 @@ def _make_eog_recordings():
     return calibration, recording
 
 
+@pytest.mark.skip(reason="EOG regression is switched off in the pipeline.")
 def test_eog_regression_before_artifact_rejection():
     calibration, recording = _make_eog_recordings()
 
@@ -1043,6 +1017,7 @@ def test_eog_regression_before_artifact_rejection():
     ) is recording
 
 
+@pytest.mark.skip(reason="EOG regression is switched off in the pipeline.")
 def test_eog_regression_rejects_calibration_reuse():
     _, recording = _make_eog_recordings()
 
@@ -1058,6 +1033,7 @@ def test_eog_regression_rejects_calibration_reuse():
         )
 
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 def test_pipeline_blink_detection():
     _, recording = _make_eog_recordings()
 
@@ -1091,6 +1067,7 @@ def test_pipeline_blink_detection():
     assert result.probe_minus_irrelevance_difference == 1.0
 
 
+@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
 def test_pipeline_blink_detection_without_montage():
     _, recording = _make_eog_recordings()
 
@@ -1210,7 +1187,13 @@ def _make_analysis_recording(case="positive"):
         ("all_rejected", RecognitionDecision.INCONCLUSIVE),
         ("missing_target", RecognitionDecision.INCONCLUSIVE),
         ("single_irrelevant", RecognitionDecision.INCONCLUSIVE),
-        ("missing_montage", None),
+        pytest.param(
+            "missing_montage",
+            None,
+            marks=pytest.mark.skip(
+                reason="Blink checks are switched off in the pipeline and recognition."
+            ),
+        ),
     ],
 )
 def test_analyze_end_to_end(case, expected_decision):
@@ -1249,8 +1232,8 @@ def test_analyze_end_to_end(case, expected_decision):
     assert result.recognition.result is expected_decision
 
     assert result.artifact_rejection is not None
-    assert result.blink_ratio_result is not None
-    assert result.eog_regression_applied is False
+    assert result.blink_ratio_result is None
+    assert result.eog_regression_applied is None
 
     assert (
         result.valid_measurement_count

@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 
 from imprint.analysis.reaction_time import ReactionTimeEvent, ReactionTimeEventKind
-from imprint.core.identifiers import validate_observable_text
+from imprint.core.value_validation import validate_observable_text
 
 
 _REQUIRED_COLUMNS = {

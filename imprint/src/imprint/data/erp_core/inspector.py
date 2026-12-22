@@ -120,8 +120,13 @@ def inspect_subject(root: Path, sub: str, task: str, roles: dict[str, str],
 
     sidecar = None
     if present["eeg_json"]:
-        sidecar = read_json(eeg_dir / names["eeg_json"])
-        rec["sidecar"] = {k: sidecar.get(k) for k in SIDECAR_KEYS if k in sidecar}
+
+        try:
+            sidecar = read_json(eeg_dir / names["eeg_json"])
+            rec["sidecar"] = {k: sidecar.get(k) for k in SIDECAR_KEYS if k in sidecar}
+        except (OSError, ValueError, AttributeError) as exc:
+            sidecar = None
+            rec["issues"].append(f"could not read eeg.json: {exc!r}")
 
     ch_names = ch_types = None
     if present["channels_tsv"]:
@@ -137,12 +142,23 @@ def inspect_subject(root: Path, sub: str, task: str, roles: dict[str, str],
     tsv_counts = None
     if present["events_tsv"]:
         cols, rows = read_tsv(eeg_dir / names["events_tsv"])
-        tsv_counts = Counter(r.get("value") for r in rows)
-        role_totals = Counter(roles.get(c, "undocumented") for c in tsv_counts.elements())
-        first_stim = next((i for i, r in enumerate(rows)
-                           if roles.get(r.get("value")) in ("target", "non-target", "stimulus")), None)
-        n_before = sum(1 for r in rows[:first_stim] if roles.get(r.get("value")) == "response") \
-            if first_stim is not None else None
+        tsv_counts = Counter(r.get("value") or "" for r in rows)
+
+        role_totals = Counter()
+        for code, n in tsv_counts.items():
+            role_totals[roles.get(code, "undocumented")] += n
+
+        n_before = None
+        responses_seen = 0
+        for r in rows:
+            role = roles.get(r.get("value"))
+            if role in ("target", "non-target", "stimulus"):
+                n_before = responses_seen
+                break
+            if role == "response":
+                responses_seen += 1
+
+
         rec["events_tsv"] = {
             "columns": cols, "n_events": len(rows),
             "trial_type_counts": dict(Counter(r.get("trial_type") for r in rows)),
@@ -206,9 +222,14 @@ def inspect_subject(root: Path, sub: str, task: str, roles: dict[str, str],
                     f"(MNE: {dict(Counter(hdr['ch_types']))}, tsv: {dict(Counter(ch_types))}); "
                     "use channels.tsv for EOG identification")
         if tsv_counts is not None:
-            ann = {k: v for k, v in hdr["annotation_counts"].items() if k in roles or k in tsv_counts}
-            checks["set_annotation_counts_match_events_tsv"] = (
-                ann == {k: v for k, v in tsv_counts.items() if k is not None})
+
+            ann = {}
+            for k, v in hdr["annotation_counts"].items():
+                if k in roles or k in tsv_counts:
+                    ann[k] = v
+            tsv_nonempty = {k: v for k, v in tsv_counts.items() if k}
+            checks["set_annotation_counts_match_events_tsv"] = (ann == tsv_nonempty)
+
             other = sorted(k for k in hdr["annotation_counts"] if k not in ann)
             if other:
                 rec["warnings"].append(f"extra annotations in .set not in events.tsv: {other}")

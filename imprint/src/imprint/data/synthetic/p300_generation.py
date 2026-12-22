@@ -21,6 +21,11 @@ UV_TO_V = 1e-6
 GAUSSIAN_SUPPORT_SIGMAS = 4.0
 LATENCY_JITTER_LIMIT_SD = 3.0
 
+def _is_finite_non_negative(value) -> bool:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        return False
+    return math.isfinite(float(value)) and value >= 0
+
 
 def response_support_duration_s(settings: SyntheticP300Settings) -> float:
     """Finite post-onset P300 support, including bounded latency jitter.
@@ -59,7 +64,7 @@ class P300ResponseProfile:
         # converted to the Recording unit (volts) only when the waveform is made.
         for name in ("probe_amplitude_uv", "irrelevance_amplitude_uv", "target_amplitude_uv"):
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value)) or value < 0:
+            if not _is_finite_non_negative(value):
                 raise ValueError(f"{name} must be a finite non-negative amplitude in microvolts")
         if isinstance(self.selected_irrelevance_count, bool) or not isinstance(
             self.selected_irrelevance_count, Integral
@@ -67,7 +72,7 @@ class P300ResponseProfile:
             raise ValueError("selected_irrelevance_count must be a non-negative integer")
         if self.selected_irrelevance_amplitude_uv is not None:
             value = self.selected_irrelevance_amplitude_uv
-            if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value)) or value < 0:
+            if not _is_finite_non_negative(value):
                 raise ValueError("selected_irrelevance_amplitude_uv must be finite and non-negative")
 
     def to_dict(self) -> dict[str, Any]:
@@ -140,9 +145,8 @@ def generate_p300_component(
     selected_count = min(int(profile.selected_irrelevance_count), len(irrelevance_indices))
     selected_irrelevance: set[int] = set()
     if selected_count:
-        selected_irrelevance = set(
-            int(index) for index in rng.choice(irrelevance_indices, size=selected_count, replace=False)
-        )
+        chosen = rng.choice(irrelevance_indices, size=selected_count, replace=False)
+        selected_irrelevance = {int(index) for index in chosen}
 
     # `width_ms` is treated as the Gaussian standard deviation (sigma), while
     # `peak_latency_ms` is measured from stimulus onset.

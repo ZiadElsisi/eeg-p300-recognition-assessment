@@ -1,12 +1,16 @@
-"""TOML loading and validation for the single Imprint default config."""
+"""
+This file reads  [default.Toml] and extracts all its sections and values.
+It then checks that every expected section and value is present, with nothing missing or unknown.
+Next, it creates a settings object for each section.
+ Finally, it wraps all of them in a single ImprintConfig object and returns it to the rest of the system
+
+"""
 
 from __future__ import annotations
-
 import copy
 from dataclasses import replace
 import json
 from pathlib import Path
-import sys
 import tomllib
 from typing import Any, Mapping
 
@@ -30,60 +34,52 @@ from .settings import (
 
 
 def default_config_path() -> Path:
-    """Return the project-owned configs/default.toml path."""
-    project_path = Path(__file__).resolve().parents[3] / "configs" / "default.toml"
-    if project_path.is_file():
-        return project_path
-    return Path(sys.prefix) / "configs" / "default.toml"
+    """Returns the default toml path; load_config reports it if the file is missing"""
+
+    return Path(__file__).resolve().parents[3] / "configs" / "default.toml"
 
 
-def _table(data: object, name: str) -> dict[str, Any]:
+def _is_dict(data, name: str) :
+    """Checks if the given object is dictionary"""
     if not isinstance(data, dict):
-        raise ValueError(f"Configuration section [{name}] must be a TOML table")
+        raise ValueError(f"Configuration section [{name}] must be a TOML table (dictionary)")
     return data
 
 
-def _keys(table: dict[str, Any], name: str, allowed: set[str]) -> None:
-    unknown = set(table) - allowed
+def _reject_unknown_keys(dict: dict, name: str, allowed : set[str])  :
+    """Check is the dict keys is allowed"""
+    unknown = set(dict) - allowed
     if unknown:
         values = ", ".join(sorted(unknown))
         raise ValueError(f"Unknown setting(s) in [{name}]: {values}")
 
 
-def _required(table: dict[str, Any], name: str, key: str) -> Any:
-    if key not in table:
+def _required(dict: dict[str, Any], name: str, key: str) -> Any:
+    """check if certain dict keys exist as it's required"""
+    if key not in dict:
         raise ValueError(f"Missing required setting [{name}].{key}")
-    return table[key]
+    return dict[key]
 
 
-def _tuple_strings(value: object, path: str) -> tuple[str, ...]:
-    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
-        raise ValueError(f"{path} must be an array of strings")
-    return tuple(value)
+def _as_tuple(values):
+    """TOML arrays load as lists; an optional setting that is missing stays None"""
+    return None if values is None else tuple(values)
 
 
-def _optional_tuple_strings(value: object, path: str) -> tuple[str, ...] | None:
-    if value is None:
-        return None
-    return _tuple_strings(value, path)
-
-
-def _merge(base: dict[str, Any], overrides: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
-    result = copy.deepcopy(base)
-    for key, value in overrides.items():
-        if not isinstance(key, str):
-            raise ValueError("Configuration override keys must be strings")
-        if key in result and isinstance(result[key], dict) and isinstance(value, Mapping):
-            result[key] = _merge(result[key], value, f"{prefix}{key}.")
-        elif isinstance(value, Mapping):
-            result[key] = _merge({}, value, f"{prefix}{key}.")
+def _merge(settings: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of settings with the changes applied."""
+    result = copy.deepcopy(settings)
+    for name, new_value in changes.items():
+        old_value = result.get(name)
+        if isinstance(old_value, dict) and isinstance(new_value, dict): ## If we are modifying part of dictionary we call the same function again
+            result[name] = _merge(old_value, new_value)  # a section: change only what's inside it
         else:
-            result[key] = copy.deepcopy(value)
+            result[name] = new_value                     # a single value: replace it
     return result
 
 
 def _build_config(data: object) -> ImprintConfig:
-    root = _table(data, "root")
+    root = _is_dict(data, "root")
     expected_sections = {
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
         "bootstrap", "blink_correction", "countermeasure", "attention_evaluation",
@@ -97,25 +93,24 @@ def _build_config(data: object) -> ImprintConfig:
     if unknown:
         raise ValueError(f"Unknown configuration section(s): {', '.join(sorted(unknown))}")
 
-    signal_data = _table(root["signal"], "signal")
-    _keys(signal_data, "signal", {
-        "sampling_rate", "brain_channel_count", "eye_channel_count", "total_channel_count",
+    signal_data = _is_dict(root["signal"], "signal")
+    _reject_unknown_keys(signal_data, "signal", {
+        "sampling_rate", "brain_channel_count", "eye_channel_count",
         "signal_unit", "brain_channels", "primary_p300_channel", "eye_channels", "eye_device_inputs",
     })
     signal = SignalSettings(
         sampling_rate=_required(signal_data, "signal", "sampling_rate"),
         brain_channel_count=_required(signal_data, "signal", "brain_channel_count"),
         eye_channel_count=_required(signal_data, "signal", "eye_channel_count"),
-        total_channel_count=_required(signal_data, "signal", "total_channel_count"),
         signal_unit=_required(signal_data, "signal", "signal_unit"),
-        brain_channels=_tuple_strings(_required(signal_data, "signal", "brain_channels"), "signal.brain_channels"),
+        brain_channels=_as_tuple(_required(signal_data, "signal", "brain_channels")),
         primary_p300_channel=_required(signal_data, "signal", "primary_p300_channel"),
-        eye_channels=_optional_tuple_strings(signal_data.get("eye_channels"), "signal.eye_channels"),
-        eye_device_inputs=_optional_tuple_strings(signal_data.get("eye_device_inputs"), "signal.eye_device_inputs"),
+        eye_channels=_as_tuple(signal_data.get("eye_channels")),
+        eye_device_inputs=_as_tuple(signal_data.get("eye_device_inputs")),
     )
 
-    filtering_data = _table(root["filtering"], "filtering")
-    _keys(filtering_data, "filtering", {"filter_type", "low_cutoff_hz", "high_cutoff_hz", "zero_phase", "filter_order"})
+    filtering_data = _is_dict(root["filtering"], "filtering")
+    _reject_unknown_keys(filtering_data, "filtering", {"filter_type", "low_cutoff_hz", "high_cutoff_hz", "zero_phase", "filter_order"})
     filtering = FilteringSettings(
         filter_type=_required(filtering_data, "filtering", "filter_type"),
         low_cutoff_hz=_required(filtering_data, "filtering", "low_cutoff_hz"),
@@ -124,8 +119,8 @@ def _build_config(data: object) -> ImprintConfig:
         filter_order=filtering_data.get("filter_order"),
     )
 
-    epoch_data = _table(root["epoching"], "epoching")
-    _keys(epoch_data, "epoching", {"epoch_start_seconds", "epoch_end_seconds", "baseline_start_seconds", "baseline_end_seconds"})
+    epoch_data = _is_dict(root["epoching"], "epoching")
+    _reject_unknown_keys(epoch_data, "epoching", {"epoch_start_seconds", "epoch_end_seconds", "baseline_start_seconds", "baseline_end_seconds"})
     epoching = EpochSettings(
         epoch_start_seconds=_required(epoch_data, "epoching", "epoch_start_seconds"),
         epoch_end_seconds=_required(epoch_data, "epoching", "epoch_end_seconds"),
@@ -133,16 +128,16 @@ def _build_config(data: object) -> ImprintConfig:
         baseline_end_seconds=_required(epoch_data, "epoching", "baseline_end_seconds"),
     )
 
-    artifact_data = _table(root["artifact_rejection"], "artifact_rejection")
-    _keys(artifact_data, "artifact_rejection", {"peak_to_peak_threshold_uv", "apply_to_brain_channels", "inconclusive_on_poor_recording"})
+    artifact_data = _is_dict(root["artifact_rejection"], "artifact_rejection")
+    _reject_unknown_keys(artifact_data, "artifact_rejection", {"peak_to_peak_threshold_uv", "apply_to_brain_channels", "inconclusive_on_poor_recording"})
     artifact_rejection = ArtifactRejectionSettings(
         peak_to_peak_threshold_uv=_required(artifact_data, "artifact_rejection", "peak_to_peak_threshold_uv"),
         apply_to_brain_channels=_required(artifact_data, "artifact_rejection", "apply_to_brain_channels"),
         inconclusive_on_poor_recording=_required(artifact_data, "artifact_rejection", "inconclusive_on_poor_recording"),
     )
 
-    p300_data = _table(root["p300"], "p300")
-    _keys(p300_data, "p300", {"channel", "measurement_start_ms", "measurement_end_ms", "measurement"})
+    p300_data = _is_dict(root["p300"], "p300")
+    _reject_unknown_keys(p300_data, "p300", {"channel", "measurement_start_ms", "measurement_end_ms", "measurement"})
     p300 = P300Settings(
         channel=_required(p300_data, "p300", "channel"),
         measurement_start_ms=_required(p300_data, "p300", "measurement_start_ms"),
@@ -150,8 +145,8 @@ def _build_config(data: object) -> ImprintConfig:
         measurement=_required(p300_data, "p300", "measurement"),
     )
 
-    bootstrap_data = _table(root["bootstrap"], "bootstrap")
-    _keys(bootstrap_data, "bootstrap", {
+    bootstrap_data = _is_dict(root["bootstrap"], "bootstrap")
+    _reject_unknown_keys(bootstrap_data, "bootstrap", {
         "iterations", "recognition_threshold", "minimum_probe_epochs", "comparison_groups",
         "equalize_samples", "resampling_method",
     })
@@ -159,13 +154,13 @@ def _build_config(data: object) -> ImprintConfig:
         iterations=_required(bootstrap_data, "bootstrap", "iterations"),
         recognition_threshold=_required(bootstrap_data, "bootstrap", "recognition_threshold"),
         minimum_probe_epochs=_required(bootstrap_data, "bootstrap", "minimum_probe_epochs"),
-        comparison_groups=_tuple_strings(_required(bootstrap_data, "bootstrap", "comparison_groups"), "bootstrap.comparison_groups"),
+        comparison_groups=_as_tuple(_required(bootstrap_data, "bootstrap", "comparison_groups")),
         equalize_samples=_required(bootstrap_data, "bootstrap", "equalize_samples"),
         resampling_method=bootstrap_data.get("resampling_method"),
     )
 
-    blink_data = _table(root["blink_correction"], "blink_correction")
-    _keys(blink_data, "blink_correction", {
+    blink_data = _is_dict(root["blink_correction"], "blink_correction")
+    _reject_unknown_keys(blink_data, "blink_correction", {
         "method", "use_eye_channels", "compare_probe_irrelevance", "blink_ratio_difference_threshold",
         "require_significant_fisher_test", "remove_category_average_response", "fisher_significance_level",
         "fisher_test_alternative",
@@ -181,16 +176,14 @@ def _build_config(data: object) -> ImprintConfig:
         remove_category_average_response=_required(blink_data, "blink_correction", "remove_category_average_response"),
         fisher_significance_level=blink_data.get("fisher_significance_level"),
         fisher_test_alternative=blink_data.get("fisher_test_alternative"),
-        eog_blink_channel_names=_optional_tuple_strings(
-            blink_data.get("eog_blink_channel_names"), "blink_correction.eog_blink_channel_names"
-        ),
+        eog_blink_channel_names=_as_tuple(blink_data.get("eog_blink_channel_names")),
         eog_blink_peak_to_peak_threshold_uv=blink_data.get("eog_blink_peak_to_peak_threshold_uv", 100.0),
         eog_blink_window_duration_ms=blink_data.get("eog_blink_window_duration_ms", 100.0),
         eog_blink_window_step_ms=blink_data.get("eog_blink_window_step_ms", 25.0),
     )
 
-    countermeasure_data = _table(root["countermeasure"], "countermeasure")
-    _keys(countermeasure_data, "countermeasure", {
+    countermeasure_data = _is_dict(root["countermeasure"], "countermeasure")
+    _reject_unknown_keys(countermeasure_data, "countermeasure", {
         "irrelevance_comparison_threshold", "reaction_time_difference_threshold_ms",
         "reaction_time_difference_minimum_valid_trials",
         "compare_against_remaining_irrelevance", "deception_flag_on_detection",
@@ -207,14 +200,14 @@ def _build_config(data: object) -> ImprintConfig:
         deception_flag_on_detection=_required(countermeasure_data, "countermeasure", "deception_flag_on_detection"),
     )
 
-    attention_data = _table(root["attention_evaluation"], "attention_evaluation")
-    _keys(attention_data, "attention_evaluation", {"attention_threshold"})
+    attention_data = _is_dict(root["attention_evaluation"], "attention_evaluation")
+    _reject_unknown_keys(attention_data, "attention_evaluation", {"attention_threshold"})
     attention_evaluation = AttentionEvaluationSettings(
         attention_threshold=_required(attention_data, "attention_evaluation", "attention_threshold"),
     )
 
-    deception_data = _table(root["additional_deception_checks"], "additional_deception_checks")
-    _keys(deception_data, "additional_deception_checks", {
+    deception_data = _is_dict(root["additional_deception_checks"], "additional_deception_checks")
+    _reject_unknown_keys(deception_data, "additional_deception_checks", {
         "deception_checks_threshold", "reaction_time_anomaly_modified_z_cutoff",
         "reaction_time_anomaly_minimum_valid_trials", "reaction_time_anomaly_response_policy",
     })
@@ -237,8 +230,8 @@ def _build_config(data: object) -> ImprintConfig:
         ),
     )
 
-    session_data = _table(root["session"], "session")
-    _keys(session_data, "session", {
+    session_data = _is_dict(root["session"], "session")
+    _reject_unknown_keys(session_data, "session", {
         "probe_pictures", "picture_set_count", "probe_pictures_per_set", "irrelevance_pictures_per_set",
         "target_pictures_per_set", "repetitions_per_picture", "block_count", "picture_duration_ms",
         "inter_picture_interval_min_seconds", "inter_picture_interval_max_seconds",
@@ -246,7 +239,7 @@ def _build_config(data: object) -> ImprintConfig:
         "legacy_fixed_inter_event_interval_seconds", "total_trials",
     })
     session = SessionSettings(
-        probe_pictures=_tuple_strings(_required(session_data, "session", "probe_pictures"), "session.probe_pictures"),
+        probe_pictures=_as_tuple(_required(session_data, "session", "probe_pictures")),
         picture_set_count=_required(session_data, "session", "picture_set_count"),
         probe_pictures_per_set=_required(session_data, "session", "probe_pictures_per_set"),
         irrelevance_pictures_per_set=_required(session_data, "session", "irrelevance_pictures_per_set"),
@@ -266,16 +259,16 @@ def _build_config(data: object) -> ImprintConfig:
             f"session.total_trials is {declared_total}, but picture counts derive {session.total_trials}"
         )
 
-    synthetic_data = _table(root["synthetic"], "synthetic")
-    _keys(synthetic_data, "synthetic", {
+    synthetic_data = _is_dict(root["synthetic"], "synthetic")
+    _reject_unknown_keys(synthetic_data, "synthetic", {
         "duration_s", "brain_noise_uv", "alpha_uv", "alpha_band_hz", "line_noise_uv",
         "line_freq_hz", "drift_uv", "drift_band_hz", "alpha_envelope_frequency_range_hz",
         "alpha_channel_gain_range", "alpha_envelope_modulation", "line_channel_gain_range",
         "drift_component_count", "drift_component_weight_range",
     })
 
-    reproducibility_data = _table(root["reproducibility"], "reproducibility")
-    _keys(reproducibility_data, "reproducibility", {
+    reproducibility_data = _is_dict(root["reproducibility"], "reproducibility")
+    _reject_unknown_keys(reproducibility_data, "reproducibility", {
         "default_seed", "capture_effective_config", "capture_overrides", "capture_code_revision",
         "capture_software_versions", "capture_source_identity",
     })
@@ -288,7 +281,7 @@ def _build_config(data: object) -> ImprintConfig:
         capture_source_identity=_required(reproducibility_data, "reproducibility", "capture_source_identity"),
     )
     synthetic = SyntheticSettings(
-        n_channels=signal.total_channel_count,
+        n_channels=signal.brain_channel_count + signal.eye_channel_count,
         sampling_rate=signal.sampling_rate,
         duration_s=_required(synthetic_data, "synthetic", "duration_s"),
         seed=reproducibility.default_seed,
@@ -307,13 +300,13 @@ def _build_config(data: object) -> ImprintConfig:
         drift_component_weight_range=tuple(_required(synthetic_data, "synthetic", "drift_component_weight_range")),
     )
 
-    synthetic_p300_data = _table(root["synthetic_p300"], "synthetic_p300")
-    _keys(synthetic_p300_data, "synthetic_p300", {
+    synthetic_p300_data = _is_dict(root["synthetic_p300"], "synthetic_p300")
+    _reject_unknown_keys(synthetic_p300_data, "synthetic_p300", {
         "peak_latency_ms", "width_ms", "recognized_amplitude_uv", "baseline_amplitude_uv",
         "target_amplitude_uv", "selected_irrelevance_amplitude_uv", "selected_irrelevance_count",
         "reduced_attention_amplitude_scale", "trial_amplitude_sd_uv", "trial_latency_sd_ms", "channel_gains",
     })
-    channel_gains_data = _table(_required(synthetic_p300_data, "synthetic_p300", "channel_gains"), "synthetic_p300.channel_gains")
+    channel_gains_data = _is_dict(_required(synthetic_p300_data, "synthetic_p300", "channel_gains"), "synthetic_p300.channel_gains")
     synthetic_p300 = SyntheticP300Settings(
         peak_latency_ms=_required(synthetic_p300_data, "synthetic_p300", "peak_latency_ms"),
         width_ms=_required(synthetic_p300_data, "synthetic_p300", "width_ms"),
@@ -328,10 +321,10 @@ def _build_config(data: object) -> ImprintConfig:
         channel_gains=tuple((name, gain) for name, gain in channel_gains_data.items()),
     )
 
-    evaluation_data = _table(root["evaluation"], "evaluation")
-    _keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
-    reporting_data = _table(root["reporting"], "reporting")
-    _keys(reporting_data, "reporting", {"output_directory", "format"})
+    evaluation_data = _is_dict(root["evaluation"], "evaluation")
+    _reject_unknown_keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
+    reporting_data = _is_dict(root["reporting"], "reporting")
+    _reject_unknown_keys(reporting_data, "reporting", {"output_directory", "format"})
 
     return ImprintConfig(
         signal=signal,
@@ -360,29 +353,19 @@ def load_config(
     overrides: Mapping[str, Any] | None = None,
 ) -> ImprintConfig:
     """Load TOML configuration, apply optional nested overrides, and validate it."""
-    default_path = default_config_path()
-    config_path = Path(path) if path is not None else default_path
-    if not config_path.is_absolute() and not config_path.is_file():
-        if config_path.parts and config_path.parts[0] == "configs":
-            config_path = default_path.parent / config_path.name
-        else:
-            config_path = default_path.parent / config_path
+    default_path = default_config_path() ## Get the Toml Path
+    config_path = Path(path) if path is not None else default_path ## If you want to pass different Toml File as parameter
+
+    if not config_path.is_file():
+        config_path = default_path.parent / config_path  # Check if it's inside the configs folder
     if not config_path.is_file():
         raise FileNotFoundError(f"Imprint configuration file not found: {config_path}")
+
     try:
-        with config_path.open("rb") as stream:
-            data = tomllib.load(stream)
+        data = tomllib.loads(config_path.read_text(encoding="utf-8")) ## Convert the TMOL into an object
     except tomllib.TOMLDecodeError as exc:
         raise ValueError(f"Invalid TOML in {config_path}: {exc}") from exc
-    if overrides is not None:
-        if not isinstance(overrides, Mapping):
-            raise ValueError("overrides must be a mapping of configuration sections")
-        data = _merge(data, overrides)
+
+    data = _merge(data, overrides or {})
     config = _build_config(data)
-    if overrides:
-        try:
-            override_json = json.dumps(overrides, sort_keys=True)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("Configuration overrides must contain TOML-compatible values") from exc
-        config = replace(config, overrides_json=override_json)
-    return config
+    return replace(config, overrides_json=json.dumps(overrides or {}, sort_keys=True))

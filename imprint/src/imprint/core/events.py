@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
-from .identifiers import validate_observable_text
+from .value_validation import validate_observable_text
 
 
 # Inherits from str, so each member also behaves as a plain string.

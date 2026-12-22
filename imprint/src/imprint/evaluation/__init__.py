@@ -9,7 +9,7 @@ from .ground_truth import (
 )
 
 from .synthetic_generation import (
-    generate_synthetic_cohort,
+    generate_recordings_for_cohort,
     response_profile_for_condition,
 )
 
@@ -22,7 +22,7 @@ __all__ = [
     "ParticipantCondition",
     "assign_participant_conditions",
     "ground_truth_for_recording",
-    "generate_synthetic_cohort",
+    "generate_recordings_for_cohort",
     "response_profile_for_condition",
     "evaluate_study",
 ]
