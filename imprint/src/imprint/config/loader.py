@@ -42,11 +42,11 @@ def default_config_path() -> Path:
 def _is_dict(data, name: str) :
     """Checks if the given object is dictionary"""
     if not isinstance(data, dict):
-        raise ValueError(f"Configuration section [{name}] must be a TOML table")
+        raise ValueError(f"Configuration section [{name}] must be a TOML table (dictionary)")
     return data
 
 
-def _keys(dict: dict, name: str, allowed : set[str])  :
+def _reject_unknown_keys(dict: dict, name: str, allowed : set[str])  :
     """Check is the dict keys is allowed"""
     unknown = set(dict) - allowed
     if unknown:
@@ -94,7 +94,7 @@ def _build_config(data: object) -> ImprintConfig:
         raise ValueError(f"Unknown configuration section(s): {', '.join(sorted(unknown))}")
 
     signal_data = _is_dict(root["signal"], "signal")
-    _keys(signal_data, "signal", {
+    _reject_unknown_keys(signal_data, "signal", {
         "sampling_rate", "brain_channel_count", "eye_channel_count",
         "signal_unit", "brain_channels", "primary_p300_channel", "eye_channels", "eye_device_inputs",
     })
@@ -110,7 +110,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     filtering_data = _is_dict(root["filtering"], "filtering")
-    _keys(filtering_data, "filtering", {"filter_type", "low_cutoff_hz", "high_cutoff_hz", "zero_phase", "filter_order"})
+    _reject_unknown_keys(filtering_data, "filtering", {"filter_type", "low_cutoff_hz", "high_cutoff_hz", "zero_phase", "filter_order"})
     filtering = FilteringSettings(
         filter_type=_required(filtering_data, "filtering", "filter_type"),
         low_cutoff_hz=_required(filtering_data, "filtering", "low_cutoff_hz"),
@@ -120,7 +120,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     epoch_data = _is_dict(root["epoching"], "epoching")
-    _keys(epoch_data, "epoching", {"epoch_start_seconds", "epoch_end_seconds", "baseline_start_seconds", "baseline_end_seconds"})
+    _reject_unknown_keys(epoch_data, "epoching", {"epoch_start_seconds", "epoch_end_seconds", "baseline_start_seconds", "baseline_end_seconds"})
     epoching = EpochSettings(
         epoch_start_seconds=_required(epoch_data, "epoching", "epoch_start_seconds"),
         epoch_end_seconds=_required(epoch_data, "epoching", "epoch_end_seconds"),
@@ -129,7 +129,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     artifact_data = _is_dict(root["artifact_rejection"], "artifact_rejection")
-    _keys(artifact_data, "artifact_rejection", {"peak_to_peak_threshold_uv", "apply_to_brain_channels", "inconclusive_on_poor_recording"})
+    _reject_unknown_keys(artifact_data, "artifact_rejection", {"peak_to_peak_threshold_uv", "apply_to_brain_channels", "inconclusive_on_poor_recording"})
     artifact_rejection = ArtifactRejectionSettings(
         peak_to_peak_threshold_uv=_required(artifact_data, "artifact_rejection", "peak_to_peak_threshold_uv"),
         apply_to_brain_channels=_required(artifact_data, "artifact_rejection", "apply_to_brain_channels"),
@@ -137,7 +137,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     p300_data = _is_dict(root["p300"], "p300")
-    _keys(p300_data, "p300", {"channel", "measurement_start_ms", "measurement_end_ms", "measurement"})
+    _reject_unknown_keys(p300_data, "p300", {"channel", "measurement_start_ms", "measurement_end_ms", "measurement"})
     p300 = P300Settings(
         channel=_required(p300_data, "p300", "channel"),
         measurement_start_ms=_required(p300_data, "p300", "measurement_start_ms"),
@@ -146,7 +146,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     bootstrap_data = _is_dict(root["bootstrap"], "bootstrap")
-    _keys(bootstrap_data, "bootstrap", {
+    _reject_unknown_keys(bootstrap_data, "bootstrap", {
         "iterations", "recognition_threshold", "minimum_probe_epochs", "comparison_groups",
         "equalize_samples", "resampling_method",
     })
@@ -160,7 +160,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     blink_data = _is_dict(root["blink_correction"], "blink_correction")
-    _keys(blink_data, "blink_correction", {
+    _reject_unknown_keys(blink_data, "blink_correction", {
         "method", "use_eye_channels", "compare_probe_irrelevance", "blink_ratio_difference_threshold",
         "require_significant_fisher_test", "remove_category_average_response", "fisher_significance_level",
         "fisher_test_alternative",
@@ -183,7 +183,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     countermeasure_data = _is_dict(root["countermeasure"], "countermeasure")
-    _keys(countermeasure_data, "countermeasure", {
+    _reject_unknown_keys(countermeasure_data, "countermeasure", {
         "irrelevance_comparison_threshold", "reaction_time_difference_threshold_ms",
         "reaction_time_difference_minimum_valid_trials",
         "compare_against_remaining_irrelevance", "deception_flag_on_detection",
@@ -201,13 +201,13 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     attention_data = _is_dict(root["attention_evaluation"], "attention_evaluation")
-    _keys(attention_data, "attention_evaluation", {"attention_threshold"})
+    _reject_unknown_keys(attention_data, "attention_evaluation", {"attention_threshold"})
     attention_evaluation = AttentionEvaluationSettings(
         attention_threshold=_required(attention_data, "attention_evaluation", "attention_threshold"),
     )
 
     deception_data = _is_dict(root["additional_deception_checks"], "additional_deception_checks")
-    _keys(deception_data, "additional_deception_checks", {
+    _reject_unknown_keys(deception_data, "additional_deception_checks", {
         "deception_checks_threshold", "reaction_time_anomaly_modified_z_cutoff",
         "reaction_time_anomaly_minimum_valid_trials", "reaction_time_anomaly_response_policy",
     })
@@ -231,7 +231,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     session_data = _is_dict(root["session"], "session")
-    _keys(session_data, "session", {
+    _reject_unknown_keys(session_data, "session", {
         "probe_pictures", "picture_set_count", "probe_pictures_per_set", "irrelevance_pictures_per_set",
         "target_pictures_per_set", "repetitions_per_picture", "block_count", "picture_duration_ms",
         "inter_picture_interval_min_seconds", "inter_picture_interval_max_seconds",
@@ -260,7 +260,7 @@ def _build_config(data: object) -> ImprintConfig:
         )
 
     synthetic_data = _is_dict(root["synthetic"], "synthetic")
-    _keys(synthetic_data, "synthetic", {
+    _reject_unknown_keys(synthetic_data, "synthetic", {
         "duration_s", "brain_noise_uv", "alpha_uv", "alpha_band_hz", "line_noise_uv",
         "line_freq_hz", "drift_uv", "drift_band_hz", "alpha_envelope_frequency_range_hz",
         "alpha_channel_gain_range", "alpha_envelope_modulation", "line_channel_gain_range",
@@ -268,7 +268,7 @@ def _build_config(data: object) -> ImprintConfig:
     })
 
     reproducibility_data = _is_dict(root["reproducibility"], "reproducibility")
-    _keys(reproducibility_data, "reproducibility", {
+    _reject_unknown_keys(reproducibility_data, "reproducibility", {
         "default_seed", "capture_effective_config", "capture_overrides", "capture_code_revision",
         "capture_software_versions", "capture_source_identity",
     })
@@ -301,7 +301,7 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     synthetic_p300_data = _is_dict(root["synthetic_p300"], "synthetic_p300")
-    _keys(synthetic_p300_data, "synthetic_p300", {
+    _reject_unknown_keys(synthetic_p300_data, "synthetic_p300", {
         "peak_latency_ms", "width_ms", "recognized_amplitude_uv", "baseline_amplitude_uv",
         "target_amplitude_uv", "selected_irrelevance_amplitude_uv", "selected_irrelevance_count",
         "reduced_attention_amplitude_scale", "trial_amplitude_sd_uv", "trial_latency_sd_ms", "channel_gains",
@@ -322,9 +322,9 @@ def _build_config(data: object) -> ImprintConfig:
     )
 
     evaluation_data = _is_dict(root["evaluation"], "evaluation")
-    _keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
+    _reject_unknown_keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
     reporting_data = _is_dict(root["reporting"], "reporting")
-    _keys(reporting_data, "reporting", {"output_directory", "format"})
+    _reject_unknown_keys(reporting_data, "reporting", {"output_directory", "format"})
 
     return ImprintConfig(
         signal=signal,

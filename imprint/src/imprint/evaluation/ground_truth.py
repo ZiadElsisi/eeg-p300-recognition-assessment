@@ -16,7 +16,7 @@ from typing import Mapping, Sequence
 import numpy as np
 
 from ..core.recording import Recording
-from ..core.identifiers import validate_observable_text
+from ..core.value_validation import validate_observable_text
 
 _COHORT_SCHEMA = "imprint.synthetic-participant-conditions.v1"
 

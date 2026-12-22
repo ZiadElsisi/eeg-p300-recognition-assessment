@@ -53,7 +53,7 @@ Loads `configs/default.toml` into frozen, validated dataclasses. Invalid values 
 | `default_config_path() -> Path` | Returns the path of `imprint/configs/default.toml`. It does not check that the file exists; `load_config` does. |
 | `load_config(path=None, *, overrides=None) -> ImprintConfig` | Reads the TOML file, deep-merges `overrides` (nested dictionaries by section) over it, validates everything and returns the config. A relative path that does not exist is resolved against the `configs/` folder. Overrides are recorded in the result as JSON. Raises `FileNotFoundError` for a missing file and `ValueError` for bad TOML, unknown or missing sections and keys, or invalid values. |
 
-Internal: `_is_dict`, `_keys`, `_required` check TOML shapes; `_as_tuple` turns a TOML list into a tuple and keeps a missing optional setting as `None`; `_merge` applies overrides; `_build_config` builds the settings objects.
+Internal: `_is_dict`, `_reject_unknown_keys`, `_required` check TOML shapes; `_as_tuple` turns a TOML list into a tuple and keeps a missing optional setting as `None`; `_merge` applies overrides; `_build_config` builds the settings objects.
 
 ### `config/__init__.py`
 
@@ -118,11 +118,16 @@ The data contracts everything else shares.
 
 Internal: `_freeze_metadata` checks and recursively freezes metadata.
 
-### `core/identifiers.py`
+### `core/value_validation.py`
+
+Shared checks. The number checks return the value when it is valid and raise `ValueError` naming the setting when it is not; `config/settings.py` uses them.
 
 | API | What it does |
 |---|---|
 | `validate_observable_text(value, *, field)` | Raises if the text contains a condition word (`knowing`, `innocent`, `inattentive`, …), ignoring case and punctuation. This stops ground truth leaking through IDs or metadata. It cannot recognise codes or aliases that contain no condition word. |
+| `finite_real(name, value)` | Accepts a finite `int` or `float`. Rejects booleans, NaN, infinity and NumPy numbers. |
+| `fraction(name, value)` | The same, and between 0 and 1 inclusive. |
+| `positive_int(name, value) -> int` | Accepts an `int` above 0. Rejects booleans and NumPy integers. |
 
 ### `core/interfaces.py`
 

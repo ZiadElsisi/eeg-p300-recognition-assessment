@@ -10,7 +10,7 @@ from ...config import load_config
 from ...config.settings import ImprintConfig
 from ...core.events import StimulusEvent
 from ...core.interfaces import DataSource
-from ...core.identifiers import validate_observable_text
+from ...core.value_validation import validate_observable_text
 from ...core.recording import ChannelInfo, ChannelRole, Recording
 from .generator import generate_recording_data
 from .p300_generation import P300ResponseProfile
