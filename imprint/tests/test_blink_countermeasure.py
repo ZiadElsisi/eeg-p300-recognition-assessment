@@ -122,16 +122,24 @@ def test_significant_fisher_result_does_not_trigger_when_difference_is_at_most_t
     assert result.status is BlinkCountermeasureStatus.NOT_TRIGGERED
 
 
-def test_fewer_than_five_eligible_trials_is_insufficient_data():
+def test_fewer_than_ten_eligible_trials_is_insufficient_data():
     result = evaluate_blink_countermeasure(
-        _blink_result((4, 0, 0), (8, 2, 0)), config=_config()
+        _blink_result((9, 0, 0), (8, 2, 0)), config=_config()
     )
 
     assert result.status is BlinkCountermeasureStatus.INSUFFICIENT_DATA
     assert result.contingency_table is None
     assert result.fisher_pvalue is None
-    assert "at least 5" in result.reason
+    assert "at least 10" in result.reason
 
+
+def test_exactly_ten_eligible_trials_in_each_group_is_enough():
+    result = evaluate_blink_countermeasure(
+        _blink_result((10, 0, 0), (0, 10, 0)), config=_config()
+    )
+
+    assert result.status is BlinkCountermeasureStatus.INCONCLUSIVE
+    assert result.contingency_table == ((10, 0), (0, 10))
 
 @pytest.mark.parametrize("alternative", ["greater", "less", "two-sided"])
 def test_fisher_uses_only_an_explicitly_configured_alternative(alternative):
