@@ -21,15 +21,13 @@ from ...core.recording import ChannelInfo
 from .p300_generation import P300ResponseProfile, generate_p300_component
 from .randomness import RNGPlan
 
-'''
-This is a type alias.
-
-It means that a function accepting ConfigInput can receive either:
-1. A complete ImprintConfig object
-2. A SyntheticSettings object by itself.
-
-Because sometimes we want to generate only synthetic background signals, without needing the entire experiment configuration.
-'''
+# This is a type alias.
+#
+# It means that a function accepting ConfigInput can receive either:
+# 1. A complete ImprintConfig object
+# 2. A SyntheticSettings object by itself.
+#
+# Because sometimes we want to generate only synthetic background signals, without needing the entire experiment configuration.
 ConfigInput = SyntheticSettings | ImprintConfig
 
 
@@ -69,7 +67,7 @@ def generate_components(
     }
 
 
-def generate_recording(
+def generate_recording_data(
     cfg: ConfigInput | None = None,
     *,
     seed: int | None = None,
@@ -96,8 +94,10 @@ def generate_recording(
     if duration_s is None: ## passed If we nees full session Duration ## Impppppp
         n_samples = synthetic_cfg.n_samples
     else:
-        if isinstance(duration_s, bool) or not isinstance(duration_s, Real) or not math.isfinite(float(duration_s)) or duration_s <= 0:
+        is_real_number = isinstance(duration_s, Real) and not isinstance(duration_s, bool)
+        if not is_real_number or not math.isfinite(float(duration_s)) or duration_s <= 0:
             raise ValueError("duration_s must be a positive finite number")
+
         n_samples = math.ceil(float(duration_s) * sampling_rate)
     data = generate_base_recording(synthetic_cfg, n_samples=n_samples)
     for comp in generate_components(

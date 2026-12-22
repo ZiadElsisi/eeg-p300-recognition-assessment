@@ -92,9 +92,11 @@ def bootstrap(
     resampling_method = config.bootstrap.resampling_method
     if resampling_method == "without_replacement":
         replace_decision = False
+    elif resampling_method == "with_replacement":
+        replace_decision = True
     else:
         raise ValueError(
-            "bootstrap requires the supported resampling method 'without_replacement (For Now) '"
+            "bootstrap.resampling_method must be 'without_replacement' or 'with_replacement'"
         )
 
     first_values = _validate_amplitudes(first_amplitudes, first_group_name)

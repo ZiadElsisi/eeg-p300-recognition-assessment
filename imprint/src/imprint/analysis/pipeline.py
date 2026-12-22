@@ -2,29 +2,30 @@
 
 from __future__ import annotations
 
-import numpy as np
-import hashlib
 from ..config.settings import ImprintConfig
 from ..core.recording import Recording
+from ..data.synthetic.randomness import participant_rng
 from ..processing.filtering import EEGFilter
 from ..processing.epoching import EEGEpoching, EpochBatch
 from ..processing.artifact_rejection import (
     ArtifactRejection,
     ArtifactRejectionResult,
 )
-from ..processing.eog_regression import EOGRegression
+# EOG regression is temporarily disabled in this pipeline module.
+# from ..processing.eog_regression import EOGRegression
 from ..processing.baseline import BaselineCorrection
 from .p300 import P300MeasurementSet, measure_p300
-from ..core.events import EventLabel
+# Blink detection is temporarily disabled in this pipeline module.
+# from ..core.events import EventLabel
 from .data_preparation import data_preparation
 from .bootstrap import bootstrap, evaluate_bootstrap
-from .blink import (
-    BlinkRatioResult,
-    CategoryBlinkRatio,
-    EventBlinkResult,
-    detect_event_locked_blinks,
-)
-from ..processing.blink_detection import BlinkStatus
+# from .blink import (
+#     BlinkRatioResult,
+#     CategoryBlinkRatio,
+#     EventBlinkResult,
+#     detect_event_locked_blinks,
+# )
+# from ..processing.blink_detection import BlinkStatus
 from .results import (
     BootstrapResult,
     CheckResult,
@@ -45,128 +46,79 @@ class ParticipantAnalysisPipeline:
     def __init__(self, config: ImprintConfig) -> None:
         self.config = config
 
-    def _create_participant_rng(
-        self,
-        participant_id: str,
-        stream: str,
-    ) -> np.random.Generator:
-        """Create a reproducible participant-specific random stream."""
+    # The original blink detection implementation is retained here for later
+    # reactivation. It is intentionally commented out, including its fallback
+    # result construction, so normal pipeline runs do not inspect EOG channels.
+    # def run_blink_detection(
+    #     self,
+    #     recording: Recording,
+    # ) -> BlinkRatioResult:
+    #     """Evaluate blinks using the original recording."""
+    #
+    #     if not isinstance(recording, Recording):
+    #         raise TypeError("recording must be a Recording instance")
+    #
+    #     settings = self.config.blink_correction
+    #     channel_names = settings.eog_blink_channel_names
+    #     reason = None
+    #
+    #     if not recording.events:
+    #         reason = "No stimulus events available."
+    #     elif not settings.use_eye_channels:
+    #         reason = "EOG blink detection is disabled."
+    #     elif not channel_names:
+    #         reason = "EOG blink montage is not configured."
+    #     elif any(name not in recording.channel_names for name in channel_names):
+    #         reason = "Required EOG channels are unavailable."
+    #
+    #     if reason is None:
+    #         return detect_event_locked_blinks(recording, config=self.config)
+    #
+    #     event_results = tuple(
+    #         EventBlinkResult(
+    #             event=event,
+    #             status=BlinkStatus.UNUSABLE,
+    #             maximum_peak_to_peak_uv=None,
+    #             windows_evaluated=0,
+    #             reason=reason,
+    #         )
+    #         for event in recording.events
+    #     )
+    #     categories = tuple(
+    #         CategoryBlinkRatio(
+    #             category=label,
+    #             blink_positive_epochs=0,
+    #             blink_negative_epochs=0,
+    #             unusable_epochs=sum(event.label is label for event in recording.events),
+    #             eligible_epochs=0,
+    #             blink_proportion=None,
+    #         )
+    #         for label in EventLabel
+    #     )
+    #     return BlinkRatioResult(
+    #         event_results=event_results,
+    #         categories=categories,
+    #         probe_minus_irrelevance_difference=None,
+    #         absolute_probe_irrelevance_difference=None,
+    #         threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
+    #         ratio_difference_threshold=settings.blink_ratio_difference_threshold,
+    #     )
 
-        if not isinstance(participant_id, str) or not participant_id.strip():
-            raise ValueError("participant_id cannot be empty")
-
-        seed = self.config.reproducibility.default_seed
-
-        digest = hashlib.sha256(
-            f"imprint.analysis.{stream}:{participant_id}".encode("utf-8")
-        ).digest()
-
-        participant_key = tuple(
-            int.from_bytes(digest[i:i + 4], "little")
-            for i in range(0, 16, 4)
-        )
-
-        seed_sequence = np.random.SeedSequence(
-            seed,
-            spawn_key=participant_key,
-        )
-
-        return np.random.default_rng(seed_sequence)
-
-    def run_blink_detection(
-        self,
-        recording: Recording,
-    ) -> BlinkRatioResult:
-        """Evaluate blinks using the original recording."""
-
-        if not isinstance(recording, Recording):
-            raise TypeError(
-                "recording must be a Recording instance"
-            )
-
-        settings = self.config.blink_correction
-        channel_names = settings.eog_blink_channel_names
-
-        reason = None
-
-        if not recording.events:
-            reason = "No stimulus events available."
-
-        elif not settings.use_eye_channels:
-            reason = "EOG blink detection is disabled."
-
-        elif not channel_names:
-            reason = "EOG blink montage is not configured."
-
-        elif any(
-            name not in recording.channel_names
-            for name in channel_names
-        ):
-            reason = "Required EOG channels are unavailable."
-
-        if reason is None:
-            return detect_event_locked_blinks(
-                recording,
-                config=self.config,
-            )
-
-        event_results = tuple(
-            EventBlinkResult(
-                event=event,
-                status=BlinkStatus.UNUSABLE,
-                maximum_peak_to_peak_uv=None,
-                windows_evaluated=0,
-                reason=reason,
-            )
-            for event in recording.events
-        )
-
-        categories = tuple(
-            CategoryBlinkRatio(
-                category=label,
-                blink_positive_epochs=0,
-                blink_negative_epochs=0,
-                unusable_epochs=sum(
-                    event.label is label
-                    for event in recording.events
-                ),
-                eligible_epochs=0,
-                blink_proportion=None,
-            )
-            for label in EventLabel
-        )
-
-        return BlinkRatioResult(
-            event_results=event_results,
-            categories=categories,
-            probe_minus_irrelevance_difference=None,
-            absolute_probe_irrelevance_difference=None,
-            threshold_uv=settings.eog_blink_peak_to_peak_threshold_uv,
-            ratio_difference_threshold=settings.blink_ratio_difference_threshold,
-        )
-
-    def apply_eog_regression(
-        self,
-        recording: Recording,
-        *,
-        calibration_recording: Recording | None = None,
-    ) -> Recording:
-        """Apply EOG correction using separate calibration data."""
-
-        if not isinstance(recording, Recording):
-            raise TypeError(
-                "recording must be a Recording instance"
-            )
-
-        if calibration_recording is None:
-            return recording
-
-        model = EOGRegression.fit(
-            calibration_recording,
-            config=self.config,
-        )
-
-        return model.transform(recording)
+    # EOG regression was previously applied from this pipeline method. Kept
+    # commented as a reference; preprocessing now uses the supplied recording.
+    # def apply_eog_regression(
+    #     self,
+    #     recording: Recording,
+    #     *,
+    #     calibration_recording: Recording | None = None,
+    # ) -> Recording:
+    #     """Apply EOG correction using separate calibration data."""
+    #     if not isinstance(recording, Recording):
+    #         raise TypeError("recording must be a Recording instance")
+    #     if calibration_recording is None:
+    #         return recording
+    #     model = EOGRegression.fit(calibration_recording, config=self.config)
+    #     return model.transform(recording)
 
     def preprocess(
             self,
@@ -174,16 +126,18 @@ class ParticipantAnalysisPipeline:
             *,
             calibration_recording: Recording | None = None,
     ) -> ArtifactRejectionResult:
-        """Correct, filter, epoch and reject EEG artifacts."""
-
-        corrected_recording = self.apply_eog_regression(
-            recording,
-            calibration_recording=calibration_recording,
-        )
+        """Filter, epoch and reject artifacts without EOG regression."""
 
         filtered = EEGFilter(
             self.config.filtering
-        ).transform(corrected_recording)
+        ).transform(recording)
+
+        # Previously this stage applied the optional EOG regression model:
+        # corrected_recording = self.apply_eog_regression(
+        #     recording,
+        #     calibration_recording=calibration_recording,
+        # )
+        # filtered = EEGFilter(self.config.filtering).transform(corrected_recording)
 
         epochs = EEGEpoching(
             self.config.epoching
@@ -220,11 +174,12 @@ class ParticipantAnalysisPipeline:
             *,
             calibration_recording: Recording | None = None,
     ) -> P300MeasurementSet:
-        """Preprocess a recording and measure P300 amplitudes."""
+        """Preprocess and measure P300; calibration is currently ignored."""
 
         rejection = self.preprocess(
             recording,
-            calibration_recording=calibration_recording,
+            # Retained in the public signature for compatibility, but unused:
+            # calibration_recording=calibration_recording,
         )
 
         return self._measure_accepted_epochs(
@@ -263,7 +218,8 @@ class ParticipantAnalysisPipeline:
 
         seed = self.config.reproducibility.default_seed
 
-        rng = self._create_participant_rng(
+        rng = participant_rng(
+            seed,
             participant_id,
             "primary_bootstrap",
         )
@@ -296,7 +252,8 @@ class ParticipantAnalysisPipeline:
             )
 
         seed = self.config.reproducibility.default_seed
-        rng = self._create_participant_rng(
+        rng = participant_rng(
+            seed,
             participant_id,
             "attention",
         )
@@ -323,7 +280,8 @@ class ParticipantAnalysisPipeline:
 
         seed = self.config.reproducibility.default_seed
 
-        rng = self._create_participant_rng(
+        rng = participant_rng(
+            seed,
             participant_id,
             "recognition",
         )
@@ -373,7 +331,7 @@ class ParticipantAnalysisPipeline:
         recording_quality: bool,
         calibration_recording: Recording | None = None,
     ) -> ParticipantAnalysisResult:
-        """Run the complete participant analysis workflow."""
+        """Analyze a participant without EOG regression or blink detection."""
 
         self._validate_participant(
             recording,
@@ -383,13 +341,14 @@ class ParticipantAnalysisPipeline:
         if not isinstance(recording_quality, bool):
             raise TypeError("recording_quality must be a boolean")
 
-        # Detect blinks using the original recording.
-        blink_result = self.run_blink_detection(recording)
+        # Blink detection is temporarily disabled; retained for reactivation:
+        # blink_result = self.run_blink_detection(recording)
 
         # Preprocess EEG and retain artifact rejection records.
         rejection = self.preprocess(
             recording,
-            calibration_recording=calibration_recording,
+            # EOG calibration is temporarily ignored by preprocess.
+            # calibration_recording=calibration_recording,
         )
 
         measurements = self._measure_accepted_epochs(
@@ -469,7 +428,6 @@ class ParticipantAnalysisPipeline:
             p300_measurements=measurements,
             recognition=recognition,
             artifact_rejection=rejection,
-            blink_ratio_result=blink_result,
-            eog_regression_applied=calibration_recording is not None,
+            # Blink/EOG fields remain None while those paths are disabled.
             recording_quality=quality_passed,
         )
