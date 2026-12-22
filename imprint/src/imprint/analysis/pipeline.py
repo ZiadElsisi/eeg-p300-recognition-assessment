@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from ..config.settings import ImprintConfig
+from ..core.randomness import participant_rng
 from ..core.recording import Recording
-from ..data.synthetic.randomness import participant_rng
 from ..processing.filtering import EEGFilter
 from ..processing.epoching import EEGEpoching, EpochBatch
 from ..processing.artifact_rejection import (

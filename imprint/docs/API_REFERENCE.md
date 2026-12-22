@@ -106,6 +106,15 @@ The data contracts everything else shares.
 |---|---|
 | `EventLabel` | `PROBE`, `IRRELEVANCE`, `TARGET`. |
 | `StimulusEvent(participant_id, trial_id, block_id, label, onset_time_s, sample_index, stimulus_id=None)` | One stimulus. `stimulus_id` defaults to `trial_id`. Rejects empty IDs, negative times and IDs that contain a participant condition. |
+| `ReactionTimeEventKind` | `STIMULUS`, `RESPONSE`, `OTHER`. |
+| `ReactionTimeEvent(participant_id, event_id, event_kind, onset_s, duration_s, sample_index, trial_type, ...)` | One source event with its original timing. Missing optional fields are `None`; problems found by an adapter are listed in `issues`. Created by `data.erp_core` and read by `analysis/reaction_time.py`. |
+
+### `core/randomness.py`
+
+| API | What it does |
+|---|---|
+| `validate_seed(seed) -> int` | Requires a non-negative integer. |
+| `participant_rng(root_seed, participant_id, stream) -> Generator` | Reproducible generator for a named analysis step and participant. The analysis pipeline uses it. |
 
 ### `core/recording.py`
 
@@ -291,7 +300,7 @@ Internal: `_validate_dependencies`.
 | `evaluate_initial_reaction_time_difference(extraction, *, config, participant_id=None, require_participant_identity=False) -> InitialReactionTimeDifferenceResult` | Compares median Probe and Irrelevance times using correct responses only; detects a difference above 50 ms. |
 | `ReactionTimeAnomalyResult.anomaly_proportion` | Flagged share of scored trials. |
 
-Types: enums `ReactionTimeEventKind`, `ReactionTimeLinkStatus`, `ReactionTimeTimingBasis`, `ReactionTimeIssueKind`; records `ReactionTimeEvent` (input), `EventLinkedReactionTime`, `ReactionTimeIssue`, `ReactionTimeExtraction`, `ScoredReactionTimeCandidate`, `ReactionTimeDifferenceExclusion`, and the two result classes above.
+Types: enums `ReactionTimeLinkStatus`, `ReactionTimeTimingBasis`, `ReactionTimeIssueKind`; records `EventLinkedReactionTime`, `ReactionTimeIssue`, `ReactionTimeExtraction`, `ScoredReactionTimeCandidate`, `ReactionTimeDifferenceExclusion`, and the two result classes above. The input types `ReactionTimeEvent` and `ReactionTimeEventKind` are in `core/events.py`.
 
 ---
 
@@ -350,9 +359,7 @@ Internal: `_sample_count`.
 
 | API | What it does |
 |---|---|
-| `validate_seed(seed) -> int` | Requires a non-negative integer. |
 | `participant_key(participant_id)` | Stable hash of the ID. |
-| `participant_rng(root_seed, participant_id, stream) -> Generator` | Reproducible generator for a named analysis step and participant. **The analysis pipeline depends on this.** |
 | `RNGPlan(root_seed, participant_id=None)` | Named streams for synthetic data: `generator(stream)` creates one; `provenance()` describes all of them. |
 
 ---
