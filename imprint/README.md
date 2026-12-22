@@ -62,7 +62,7 @@ The current provisional condition mapping is:
 |---|---|
 | Knowing | Probe amplitude exceeds Irrelevance; Target also receives a response. |
 | Innocent | Probe and Irrelevance amplitudes match; Target receives a response. |
-| Countermeasures | Knowing profile plus a seeded selection of configured Irrelevance trials elevated to a Probe-like amplitude. This is a simplified scenario, not a behavioral model. |
+| Countermeasures | Knowing profile plus a seeded selection of Irrelevance pictures (one by default); every trial of a selected picture is elevated to a Probe-like amplitude. This is a simplified scenario, not a behavioral model. |
 | Inattentive | Probe, Irrelevance, and Target amplitudes are scaled down, weakening the attention-check response. |
 | Deliberate Probe Blinkers | Same neural response profile as Knowing; no blink artifact is generated. |
 

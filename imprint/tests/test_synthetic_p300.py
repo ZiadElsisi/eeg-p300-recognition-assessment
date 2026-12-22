@@ -11,6 +11,7 @@ from imprint.config import load_config
 from imprint.core import ChannelInfo, ChannelRole, EventLabel, StimulusEvent
 from imprint.data.synthetic import P300ResponseProfile, SyntheticDataSource, generate_p300_component
 from imprint.data.synthetic.randomness import RNGPlan
+from imprint.data.synthetic.schedule import generate_event_schedule
 from imprint.evaluation import (
     Participant,
     ParticipantCohort,
@@ -263,6 +264,29 @@ def test_condition_profiles_have_expected_response_relationships_across_trials(c
         EventLabel.IRRELEVANCE: 20,
         EventLabel.TARGET: 20,
     }
+
+
+@pytest.mark.parametrize("picture_count", [1, 2])
+def test_countermeasures_raise_every_trial_of_the_selected_pictures(config, picture_count):
+    settings = config.synthetic_p300
+    profile = P300ResponseProfile(
+        8.0, 2.0, 8.0, selected_irrelevance_count=picture_count, selected_irrelevance_amplitude_uv=8.0
+    )
+    events = tuple(generate_event_schedule(config, "P001"))
+    component = generate_component(config, events, profile, n_samples=events[-1].sample_index + 1000)
+    pz = make_channels(config).index(ChannelInfo("Pz", ChannelRole.BRAIN, "V"))
+    latency = round(settings.peak_latency_ms * config.signal.sampling_rate / 1000)
+
+    peaks = {}
+    for event in events:
+        if event.label is EventLabel.IRRELEVANCE:
+            peaks.setdefault(event.stimulus_id, []).append(component[pz, event.sample_index + latency])
+    raised = [values for values in peaks.values() if np.allclose(values, 8e-6)]
+    normal = [values for values in peaks.values() if np.allclose(values, 2e-6)]
+
+    assert len(raised) == picture_count
+    assert len(raised) + len(normal) == len(peaks) == 8
+    assert all(len(values) == config.session.repetitions_per_picture for values in raised)
 
 
 def test_source_composes_background_and_p300_and_keeps_p300_optional(config):

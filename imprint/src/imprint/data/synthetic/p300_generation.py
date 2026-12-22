@@ -139,28 +139,28 @@ def generate_p300_component(
     if not events:
         return output
 
-    # The profile may designate a fixed number of Irrelevance trials as
-    # Probe-like. Select without replacement, using only this component's RNG.
-    irrelevance_indices = [i for i, event in enumerate(events) if event.label is EventLabel.IRRELEVANCE]
-    selected_count = min(int(profile.selected_irrelevance_count), len(irrelevance_indices))
-    selected_irrelevance: set[int] = set()
+    # The profile may designate a number of Irrelevance pictures as Probe-like.
+    # Every trial that shows a selected picture gets the raised amplitude.
+    # Select without replacement, using only this component's RNG.
+    irrelevance_pictures = sorted({event.stimulus_id for event in events if event.label is EventLabel.IRRELEVANCE})
+    selected_count = min(int(profile.selected_irrelevance_count), len(irrelevance_pictures))
+    selected_pictures: set[str] = set()
     if selected_count:
-        chosen = rng.choice(irrelevance_indices, size=selected_count, replace=False)
-        selected_irrelevance = {int(index) for index in chosen}
+        selected_pictures = set(rng.choice(irrelevance_pictures, size=selected_count, replace=False).tolist())
 
     # `width_ms` is treated as the Gaussian standard deviation (sigma), while
     # `peak_latency_ms` is measured from stimulus onset.
     fs = float(sampling_rate_hz)
     mu_seconds = settings.peak_latency_ms / 1000.0
     sigma_seconds = settings.width_ms / 1000.0
-    for event_index, event in enumerate(events):
+    for event in events:
         # Select response strength from the stimulus category. These event
         # labels are observable trial labels; participant condition is absent.
         if event.label is EventLabel.PROBE:
             amplitude_uv = profile.probe_amplitude_uv
         elif event.label is EventLabel.IRRELEVANCE:
             amplitude_uv = profile.irrelevance_amplitude_uv
-            if event_index in selected_irrelevance and profile.selected_irrelevance_amplitude_uv is not None:
+            if event.stimulus_id in selected_pictures and profile.selected_irrelevance_amplitude_uv is not None:
                 amplitude_uv = profile.selected_irrelevance_amplitude_uv
         else:
             amplitude_uv = profile.target_amplitude_uv

@@ -336,7 +336,7 @@ Internal: `_sample_count`.
 | API | What it does |
 |---|---|
 | `P300ResponseProfile(probe_amplitude_uv, irrelevance_amplitude_uv, target_amplitude_uv, selected_irrelevance_count=0, selected_irrelevance_amplitude_uv=None)` | Amplitudes per stimulus type. Carries no condition label. `to_dict()` serialises it. |
-| `generate_p300_component(*, n_samples, sampling_rate_hz, channels, events, primary_channel, settings, profile, rng) -> ndarray` | Adds a Gaussian pulse after each event to every brain channel, scaled by channel gain. Some Irrelevance trials can be chosen at random to get a higher amplitude. |
+| `generate_p300_component(*, n_samples, sampling_rate_hz, channels, events, primary_channel, settings, profile, rng) -> ndarray` | Adds a Gaussian pulse after each event to every brain channel, scaled by channel gain. `selected_irrelevance_count` Irrelevance pictures can be chosen at random; every trial of a chosen picture gets the higher amplitude. |
 | `response_support_duration_s(settings) -> float` | How long after onset a response can last: four pulse widths after the peak, plus latency variation, which is limited to three standard deviations. |
 
 ### `schedule.py`
@@ -420,7 +420,7 @@ The only place that knows the true condition of a simulated participant. The ana
 
 | API | What it does |
 |---|---|
-| `response_profile_for_condition(condition, settings) -> P300ResponseProfile` | Turns a condition into amplitudes. Innocent: Probe equals Irrelevance. Countermeasures: some Irrelevance trials raised. Inattentive: everything scaled down. Knowing and blinkers: larger Probe. |
+| `response_profile_for_condition(condition, settings) -> P300ResponseProfile` | Turns a condition into amplitudes. Innocent: Probe equals Irrelevance. Countermeasures: every trial of the selected Irrelevance pictures raised (one picture by default). Inattentive: everything scaled down. Knowing and blinkers: larger Probe. |
 | `generate_recordings_for_cohort(config, cohort, events_by_participant=None, *, seed=None) -> dict[str, Recording]` | One recording per participant, carrying no condition labels, creating schedules if none are given. |
 
 ### `study.py`
