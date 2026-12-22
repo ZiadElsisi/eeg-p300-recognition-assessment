@@ -335,8 +335,8 @@ Internal: `_sample_count`.
 
 | API | What it does |
 |---|---|
-| `P300ResponseProfile(probe_amplitude_uv, irrelevance_amplitude_uv, target_amplitude_uv, selected_irrelevance_count=0, selected_irrelevance_amplitude_uv=None)` | Amplitudes per stimulus type. Carries no condition label. `to_dict()` serialises it. |
-| `generate_p300_component(*, n_samples, sampling_rate_hz, channels, events, primary_channel, settings, profile, rng) -> ndarray` | Adds a Gaussian pulse after each event to every brain channel, scaled by channel gain. `selected_irrelevance_count` Irrelevance pictures can be chosen at random; every trial of a chosen picture gets the higher amplitude. |
+| `P300ResponseProfile(probe_amplitude_uv, irrelevance_amplitude_uv, target_amplitude_uv, selected_irrelevance_count=0, selected_irrelevance_amplitude_uv=None)` | Amplitudes per stimulus type, as plain Python numbers; negative or NumPy `float32` values raise `ValueError`. A `selected_irrelevance_count` above 0 needs `selected_irrelevance_amplitude_uv`. Carries no condition label. `to_dict()` serialises it. |
+| `generate_p300_component(*, n_samples, sampling_rate_hz, channels, events, primary_channel, settings, profile, rng) -> ndarray` | Adds a Gaussian pulse after each event to every brain channel, scaled by channel gain. `selected_irrelevance_count` Irrelevance pictures can be chosen at random; every trial of a chosen picture gets the higher amplitude. Asking for more pictures than the schedule has raises `ValueError`. |
 | `response_support_duration_s(settings) -> float` | How long after onset a response can last: four pulse widths after the peak, plus latency variation, which is limited to three standard deviations. |
 
 ### `schedule.py`

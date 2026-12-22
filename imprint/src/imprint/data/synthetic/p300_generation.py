@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import math
-from numbers import Integral, Real
+from numbers import Integral
 from typing import Any
 
 import numpy as np
@@ -16,15 +16,11 @@ import numpy as np
 from ...config.settings import SyntheticP300Settings
 from ...core.events import EventLabel, StimulusEvent
 from ...core.recording import ChannelInfo, ChannelRole
+from ...core.value_validation import finite_real
 
 UV_TO_V = 1e-6
 GAUSSIAN_SUPPORT_SIGMAS = 4.0
 LATENCY_JITTER_LIMIT_SD = 3.0
-
-def _is_finite_non_negative(value) -> bool:
-    if isinstance(value, bool) or not isinstance(value, Real):
-        return False
-    return math.isfinite(float(value)) and value >= 0
 
 
 def response_support_duration_s(settings: SyntheticP300Settings) -> float:
@@ -57,23 +53,23 @@ class P300ResponseProfile:
     irrelevance_amplitude_uv: float
     target_amplitude_uv: float
     selected_irrelevance_count: int = 0
-    selected_irrelevance_amplitude_uv: float | None = None ## Adding complexity by selecting some irrelevance and give them higher weightAdding complexity by selecting some irrelevance and give them higher weight
+    selected_irrelevance_amplitude_uv: float | None = None ## Amplitude of the selected Irrelevance pictures
 
     def __post_init__(self) -> None:
         # Amplitudes are specified in microvolts in config/profile objects and
         # converted to the Recording unit (volts) only when the waveform is made.
         for name in ("probe_amplitude_uv", "irrelevance_amplitude_uv", "target_amplitude_uv"):
-            value = getattr(self, name)
-            if not _is_finite_non_negative(value):
-                raise ValueError(f"{name} must be a finite non-negative amplitude in microvolts")
+            if finite_real(name, getattr(self, name)) < 0:
+                raise ValueError(f"{name} must be a non-negative amplitude in microvolts")
         if isinstance(self.selected_irrelevance_count, bool) or not isinstance(
             self.selected_irrelevance_count, Integral
         ) or self.selected_irrelevance_count < 0:
             raise ValueError("selected_irrelevance_count must be a non-negative integer")
-        if self.selected_irrelevance_amplitude_uv is not None:
-            value = self.selected_irrelevance_amplitude_uv
-            if not _is_finite_non_negative(value):
-                raise ValueError("selected_irrelevance_amplitude_uv must be finite and non-negative")
+        if self.selected_irrelevance_amplitude_uv is None:
+            if self.selected_irrelevance_count:
+                raise ValueError("selected_irrelevance_count needs selected_irrelevance_amplitude_uv")
+        elif finite_real("selected_irrelevance_amplitude_uv", self.selected_irrelevance_amplitude_uv) < 0:
+            raise ValueError("selected_irrelevance_amplitude_uv must be non-negative")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -97,19 +93,7 @@ def generate_p300_component(
     The caller supplies the RNG so this component uses its own reproducible
     stream, independent of background EEG generation.
     """
-    def _ValidateInputs ():  ## Function Responsible For Doing Al necessary Checks and Encapulate it
-        if isinstance(n_samples, bool) or not isinstance(n_samples, Integral) or n_samples < 1:
-            raise ValueError("n_samples must be a positive integer")
-        if isinstance(sampling_rate_hz, bool) or not isinstance(sampling_rate_hz, Real) or not math.isfinite(float(sampling_rate_hz)) or sampling_rate_hz <= 0:
-            raise ValueError("sampling_rate_hz must be a positive finite number")
-        if not isinstance(settings, SyntheticP300Settings):
-            raise TypeError("settings must be SyntheticP300Settings")
-        if not isinstance(profile, P300ResponseProfile):
-            raise TypeError("profile must be P300ResponseProfile")
-        if not isinstance(rng, np.random.Generator):
-            raise TypeError("rng must be a numpy.random.Generator")
-        if not isinstance(channels, tuple) or any(not isinstance(channel, ChannelInfo) for channel in channels):
-            raise TypeError("channels must be a tuple of ChannelInfo values")
+    def _validate_inputs():  ## Checks that the channels, gains and events fit together
         # Map gains by channel name rather than tuple position so reordering the
         # channel metadata cannot move the modeled P300 topography.
         channel_names = tuple(channel.name for channel in channels)
@@ -126,13 +110,11 @@ def generate_p300_component(
                 raise ValueError("eye channels must not receive synthetic neural P300 gain")
             if channel.role is ChannelRole.BRAIN and channel.name not in gains:
                 raise ValueError(f"missing synthetic P300 gain for brain channel {channel.name!r}")
-        if not isinstance(events, tuple) or any(not isinstance(event, StimulusEvent) for event in events):
-            raise TypeError("events must be a tuple of StimulusEvent values")
         for event in events:
             if event.sample_index >= n_samples:
                 raise ValueError(f"event sample_index {event.sample_index} is outside recording bounds [0, {n_samples - 1}]")
 
-    _ValidateInputs()
+    _validate_inputs()
 
     gains = dict(settings.channel_gains)
     output = np.zeros((len(channels), int(n_samples)), dtype=np.float64)
@@ -143,7 +125,12 @@ def generate_p300_component(
     # Every trial that shows a selected picture gets the raised amplitude.
     # Select without replacement, using only this component's RNG.
     irrelevance_pictures = sorted({event.stimulus_id for event in events if event.label is EventLabel.IRRELEVANCE})
-    selected_count = min(int(profile.selected_irrelevance_count), len(irrelevance_pictures))
+    selected_count = profile.selected_irrelevance_count if irrelevance_pictures else 0
+    if selected_count > len(irrelevance_pictures):
+        raise ValueError(
+            f"selected_irrelevance_count is {selected_count}, "
+            f"but there are only {len(irrelevance_pictures)} Irrelevance pictures"
+        )
     selected_pictures: set[str] = set()
     if selected_count:
         selected_pictures = set(rng.choice(irrelevance_pictures, size=selected_count, replace=False).tolist())
@@ -160,7 +147,7 @@ def generate_p300_component(
             amplitude_uv = profile.probe_amplitude_uv
         elif event.label is EventLabel.IRRELEVANCE:
             amplitude_uv = profile.irrelevance_amplitude_uv
-            if event.stimulus_id in selected_pictures and profile.selected_irrelevance_amplitude_uv is not None:
+            if event.stimulus_id in selected_pictures:
                 amplitude_uv = profile.selected_irrelevance_amplitude_uv
         else:
             amplitude_uv = profile.target_amplitude_uv
@@ -180,11 +167,8 @@ def generate_p300_component(
             ))
             latency_seconds = max(0.0, mu_seconds + latency_jitter)
 
-        # Standalone component calls may use a deliberately short buffer; full
-        # experiment generation budgets this complete support before allocation.
-        # Convert the bounded response endpoint to a half-open sample count.
-        # Full experiment sources allocate enough samples for this entire span;
-        # the min also makes direct component calls safe with shorter test buffers.
+        # Full recordings leave room for the whole response. The min below cuts
+        # it off when a direct call uses a shorter recording.
         start = event.sample_index
         response_end_s = latency_seconds + GAUSSIAN_SUPPORT_SIGMAS * sigma_seconds
         # Finite support is half-open [onset, onset + support); samples at or
