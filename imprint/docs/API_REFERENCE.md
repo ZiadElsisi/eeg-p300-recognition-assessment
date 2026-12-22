@@ -72,7 +72,7 @@ The package also re-exports `load_config`, `default_config_path` and every setti
 | `EpochSettings` | `[epoching]` | Epoch and baseline bounds in seconds. The baseline must lie inside the epoch. |
 | `ArtifactRejectionSettings` | `[artifact_rejection]` | Peak-to-peak threshold (µV), brain-channels-only flag, whether a fully rejected recording is inconclusive. |
 | `P300Settings` | `[p300]` | Channel and window (ms). Only `mean_amplitude` is supported. |
-| `BootstrapSettings` | `[bootstrap]` | Iterations, recognition threshold, minimum Probe epochs, `with_replacement` or `without_replacement`. |
+| `BootstrapSettings` | `[bootstrap]` | Iterations, recognition threshold, minimum Probe epochs, `with_replacement` (default) or `without_replacement`. |
 | `BlinkCorrectionSettings` | `[blink_correction]` | Regression method, Fisher test settings, blink detector channel, threshold and window. |
 | `CountermeasureSettings` | `[countermeasure]` | Irrelevance comparison threshold and the reaction-time difference rule (50 ms, minimum trials). |
 | `AttentionEvaluationSettings` | `[attention_evaluation]` | Attention threshold (0–1). |

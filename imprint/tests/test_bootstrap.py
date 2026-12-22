@@ -8,7 +8,9 @@ from imprint.config import load_config
 
 
 def test_equalized_groups_use_the_smaller_count_and_return_round_results():
-    config = load_config(overrides={"bootstrap": {"iterations": 7}})
+    config = load_config(overrides={
+        "bootstrap": {"iterations": 7, "resampling_method": "without_replacement"},
+    })
 
     result = bootstrap(
         [1.0, 2.0],
@@ -50,7 +52,9 @@ def test_group_counts_stay_equal_when_equalize_samples_is_false():
 
 
 def test_without_replacement_matches_the_injected_random_stream():
-    config = load_config(overrides={"bootstrap": {"iterations": 5}})
+    config = load_config(overrides={
+        "bootstrap": {"iterations": 5, "resampling_method": "without_replacement"},
+    })
     seed = 12
     reference_rng = np.random.default_rng(seed)
     expected_second_means = []

@@ -85,7 +85,7 @@ flowchart LR
   - `[evaluation]`: `keep_proxy_labels_explicit`
   - `[reporting]`: `output_directory`, `format`
 - `mne`, which the ERP Core adapter needs, is not declared in `pyproject.toml`.
-- The 600- and 800-participant notebooks will regenerate their cached recordings on the next run, because removing `total_channel_count` changed the cache fingerprint and the countermeasure change raised their simulation version. Their saved results predate both changes and the lower drift noise.
+- The 600- and 800-participant notebooks will regenerate their cached recordings on the next run, because removing `total_channel_count` changed the cache fingerprint and the countermeasure change raised their simulation version. Their saved results predate both changes and the lower drift noise. The 800-participant notebook uses the default sampling method, which is now `with_replacement`; its saved results used `without_replacement`.
 - The repository's main `README.md` names `default.yaml`; the real file is `configs/default.toml`.
 
 ## Next work

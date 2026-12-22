@@ -150,7 +150,7 @@ def test_bootstrap_sampling_is_balanced_and_repeatable_for_same_rng_seed(monkeyp
         seed=12,
     )
     assert direct.sample_count_per_group == 2
-    assert direct.resampling_method == "without_replacement"
+    assert direct.resampling_method == "with_replacement"
 
 
 @pytest.mark.parametrize(

@@ -59,7 +59,7 @@ def test_undecided_values_remain_unset():
     assert config.signal.eye_channels is None
     assert config.signal.eye_device_inputs is None
     assert config.filtering.filter_order is None
-    assert config.bootstrap.resampling_method == "without_replacement"
+    assert config.bootstrap.resampling_method == "with_replacement"
     assert config.blink_correction.fisher_significance_level is None
     assert config.blink_correction.fisher_test_alternative is None
 
