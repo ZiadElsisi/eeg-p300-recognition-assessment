@@ -94,8 +94,10 @@ def generate_recording_data(
     if duration_s is None: ## passed If we nees full session Duration ## Impppppp
         n_samples = synthetic_cfg.n_samples
     else:
-        if isinstance(duration_s, bool) or not isinstance(duration_s, Real) or not math.isfinite(float(duration_s)) or duration_s <= 0:
+        is_real_number = isinstance(duration_s, Real) and not isinstance(duration_s, bool)
+        if not is_real_number or not math.isfinite(float(duration_s)) or duration_s <= 0:
             raise ValueError("duration_s must be a positive finite number")
+
         n_samples = math.ceil(float(duration_s) * sampling_rate)
     data = generate_base_recording(synthetic_cfg, n_samples=n_samples)
     for comp in generate_components(
