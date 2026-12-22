@@ -37,6 +37,9 @@ def _calculate(
 
 
 def test_probe_higher_than_irrelevance_returns_recognise():
+    """validate that the recognition result is Recognize when the recognition rate is more than the threshold.
+    in this test:
+    probe mean in each iteration is greater than the irrelevant mean which result in recognition rate = 1."""
     config = load_config(overrides={"bootstrap": {"iterations": 12}})
     result = _calculate(
         probe_amplitudes=[2e-6] * 10,
@@ -55,6 +58,9 @@ def test_probe_higher_than_irrelevance_returns_recognise():
 
 
 def test_probe_not_higher_than_irrelevance_returns_not_recognise():
+    """validate that the recognition result is Not Recognize when the recognition rate is less than the threshold.
+    in this test:
+    probe mean in each iteration is smaller than the irrelevant mean which result in recognition rate = 0."""
     result = _calculate(
         probe_amplitudes=[1e-6] * 10,
         irrelevant_amplitudes=[2e-6] * 10,
@@ -66,6 +72,9 @@ def test_probe_not_higher_than_irrelevance_returns_not_recognise():
 
 
 def test_configured_recognition_threshold_controls_decision_boundary():
+    """checks whether the recognition threshold configured in Imprint actually controls the final recognition decision.
+    in this test:
+    probe mean in each iteration is smaller than the irrelevant mean which result in recognition rate = 0."""
     shared = {
         "probe_amplitudes": [1e-6] * 10,
         "irrelevant_amplitudes": [2e-6] * 10,
@@ -85,8 +94,8 @@ def test_configured_recognition_threshold_controls_decision_boundary():
     )
 
     assert at_zero.recognition_rate == above_zero.recognition_rate == 0.0
-    assert at_zero.result is RecognitionDecision.RECOGNISE
-    assert above_zero.result is RecognitionDecision.NOT_RECOGNISE
+    assert at_zero.result is RecognitionDecision.RECOGNISE # since at_zero.recognition_rate>=0
+    assert above_zero.result is RecognitionDecision.NOT_RECOGNISE # since above_zero.recognition_rate<0.01
 
 
 @pytest.mark.parametrize(
@@ -100,6 +109,8 @@ def test_configured_recognition_threshold_controls_decision_boundary():
 def test_failed_eligibility_or_attention_gate_returns_inconclusive(
     overrides, probe_count, quality, target, expected_failed_check
 ):
+    """Checks that the decision becomes INCONCLUSIVE if the minimum Probe epoch requirement,recording quality check, or attention check fails.
+It also verifies that the recognition rate and total bootstrap rounds are None, meaning that no recognition calculation was performed."""
     config = load_config(overrides={
         "bootstrap": {"iterations": 8},
         **overrides,
@@ -119,6 +130,7 @@ def test_failed_eligibility_or_attention_gate_returns_inconclusive(
 
 
 def test_dominant_irrelevance_item_sets_investigation_flag():
+    """Checks that if one Irrelevance item produces a much higher P300 amplitude than the others, the system flags the result for further investigation, even if the final decision is RECOGNISE."""
     result = _calculate(
         probe_amplitudes=[2e-6] * 10,
         irrelevant_amplitudes=[1e-6] * 10,
@@ -132,6 +144,7 @@ def test_dominant_irrelevance_item_sets_investigation_flag():
 
 
 def test_same_config_and_injected_seed_produce_same_decision_result():
+    """Checks that using the same inputs, configuration, and random seed produces exactly the same recognition result, ensuring reproducibility."""
     config = load_config(overrides={"bootstrap": {"iterations": 15}})
     inputs = {
         "probe_amplitudes": [1e-6, 2e-6, 3e-6, 4e-6] * 3,
@@ -159,6 +172,7 @@ def test_same_config_and_injected_seed_produce_same_decision_result():
 
 
 def test_recognition_requires_validated_config_rng_and_integer_seed():
+    """Checks that calculate_recognition_decision() rejects invalid inputs, such as an incorrect configuration type, an invalid random number generator, or a Boolean value used as a seed."""
     config = load_config()
     shared = {
         "probe_amplitudes": [1e-6] * 10,
