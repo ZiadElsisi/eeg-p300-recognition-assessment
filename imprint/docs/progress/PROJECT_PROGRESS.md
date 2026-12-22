@@ -26,7 +26,7 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | ERP Core P3 source adapter | Written, no tests; the raw dataset is not in the project |
 | Command line, hardware input, learned recording quality, blink simulation | Not started |
 
-**Latest test run (2026-12-22):** 489 passed, 22 skipped, 0 failed. The skipped tests cover the blink (10), reaction-time (10) and EOG (2) features that are switched off.
+**Latest test run (2026-12-23):** 489 passed, 22 skipped, 0 failed. The skipped tests cover the blink (10), reaction-time (10) and EOG (2) features that are switched off.
 
 **Results so far are synthetic only.** The latest 600-participant run (2026-12-11, sampling with replacement) reached 85.29% accuracy over 272 conclusive Knows / Does-not-know participants, with 28 inconclusive. It does not show how Imprint performs on real EEG. The full figures are in the changelog.
 

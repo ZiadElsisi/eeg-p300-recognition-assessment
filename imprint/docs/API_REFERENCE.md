@@ -216,11 +216,10 @@ Internal: `_measure_accepted_epochs` (baseline + measurement), `_validate_partic
 
 | API | What it does |
 |---|---|
-| `measure_p300(epochs, config) -> P300MeasurementSet` | Mean amplitude of the P300 channel over `[start, end)` of the window, in volts, one per epoch. Epochs with non-finite values are recorded as exclusions. Raises `P300InputError` for a malformed batch, a missing or non-brain channel, or a window outside the epoch. |
+| `measure_p300(epochs, config) -> P300MeasurementSet` | Takes an `EpochBatch`, or any object with the same fields. Mean amplitude of the P300 channel over `[start, end)` of the window, in volts, one per epoch. Epochs with non-finite values are recorded as exclusions. Raises `P300InputError` for a malformed batch, a missing or non-brain channel, or a window outside the epoch. |
 | `P300Measurement` | Amplitude plus participant, trial, stimulus, block, label, sample and window. |
 | `P300Exclusion` | Same identity fields plus the reason. |
 | `P300MeasurementSet` | `measurements` and `exclusions`. |
-| `ProcessedEpochs` | Protocol describing what an epoch container must provide. |
 | `P300InputError` | Input contract violation. |
 
 Internal: `_validate_epochs`.
