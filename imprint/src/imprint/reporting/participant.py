@@ -20,16 +20,20 @@ def _to_json_value(value):
         return _to_json_value(asdict(value))
 
     if isinstance(value, dict):
-        return {
-            key: _to_json_value(item)
-            for key, item in value.items()
-        }
+        converted = {}
+
+        for key, item in value.items():
+            converted[key] = _to_json_value(item)
+
+        return converted
 
     if isinstance(value, (tuple, list)):
-        return [
-            _to_json_value(item)
-            for item in value
-        ]
+        converted = []
+
+        for item in value:
+            converted.append(_to_json_value(item))
+
+        return converted
 
     return value
 
@@ -65,6 +69,7 @@ def generate_participant_report(
             ),
         }
 
+    # Build the participant report
     report = {
         "schema_version": 1,
 
@@ -129,23 +134,16 @@ def save_participant_report(
 
     report = generate_participant_report(result)
 
-    path = Path(output_path)
+    file_path = Path(output_path)
 
-    content = json.dumps(
+    json_content = json.dumps(
         report,
         indent=4,
         ensure_ascii=False,
         allow_nan=False,
     )
 
-    path.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    file_path.write_text(json_content + "\n", encoding="utf-8")
 
-    path.write_text(
-        content + "\n",
-        encoding="utf-8",
-    )
-
-    return path
+    return file_path
