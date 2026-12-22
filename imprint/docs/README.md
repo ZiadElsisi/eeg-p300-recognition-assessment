@@ -1,0 +1,13 @@
+# Imprint documentation
+
+| Document | What it is for |
+|---|---|
+| [Imprint README](../README.md) | Installing, testing and configuring Imprint |
+| [API_REFERENCE.md](API_REFERENCE.md) | Every module and what each API does |
+| [guides/reenabling-checks.md](guides/reenabling-checks.md) | Turning the switched-off checks back on |
+| [progress/PROJECT_PROGRESS.md](progress/PROJECT_PROGRESS.md) | Current status, design rules, limitations and next work |
+| [progress/CHANGELOG.md](progress/CHANGELOG.md) | What changed and when, and past test runs |
+| [progress/TASK_AUDIT.md](progress/TASK_AUDIT.md) | Status of the 38 project tasks |
+| [AGENTS.md](../AGENTS.md) | Rules for AI coding agents |
+
+Put new documents in this folder and add a line for each one here. How-to guides go in `guides/`; status documents go in `progress/`.

@@ -16,6 +16,8 @@ imprint/
 │   ├── evaluation/       Study-level evaluation against separate labels
 │   └── reporting/        Result and provenance output
 ├── tests/
+├── docs/                 Documentation; start at docs/README.md
+├── AGENTS.md, CLAUDE.md  Rules for AI coding agents
 └── pyproject.toml
 ```
 
