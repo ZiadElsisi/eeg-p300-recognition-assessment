@@ -183,7 +183,9 @@ def generate_event_schedule(
         intervals = np.full(max(0, total_events - 1), fixed_interval, dtype=np.float64)
 
     session_end_limit = (
-        experiment.maximum_schedule_duration_seconds
+        experiment.initial_delay_seconds
+        + max(0, experiment.total_trials - 1) * experiment.inter_picture_interval_max_seconds
+        + experiment.picture_duration_ms / 1000.0
         if experiment is not None
         else synthetic_cfg.duration_realized_s
     )

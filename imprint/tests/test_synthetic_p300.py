@@ -66,7 +66,7 @@ def test_gaussian_waveform_shape_peak_amplitude_and_units_volts(config):
     pz = make_channels(config).index(ChannelInfo("Pz", ChannelRole.BRAIN, "V"))
     peak_index = event.sample_index + round(config.synthetic_p300.peak_latency_ms * config.signal.sampling_rate / 1000)
 
-    assert component.shape == (config.signal.total_channel_count, config.synthetic.n_samples)
+    assert component.shape == (config.signal.brain_channel_count + config.signal.eye_channel_count, config.synthetic.n_samples)
     assert component.dtype == np.float64
     assert np.isfinite(component).all()
     assert component[pz, peak_index] == pytest.approx(10e-6)
@@ -125,7 +125,7 @@ def test_event_sample_index_controls_alignment_multiple_events_sum_and_boundary_
 
     boundary = make_event(sample_index=config.synthetic.n_samples - 1)
     clipped = generate_component(config, [boundary], profile)
-    assert clipped.shape == (config.signal.total_channel_count, config.synthetic.n_samples)
+    assert clipped.shape == (config.signal.brain_channel_count + config.signal.eye_channel_count, config.synthetic.n_samples)
     assert np.isfinite(clipped).all()
 
 

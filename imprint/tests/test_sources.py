@@ -56,7 +56,7 @@ def test_synthetic_source_loads_configured_recording():
     recording = SyntheticDataSource(config).load()
 
     assert isinstance(recording, Recording)
-    assert recording.data.shape == (config.signal.total_channel_count, 500)
+    assert recording.data.shape == (config.signal.brain_channel_count + config.signal.eye_channel_count, 500)
     assert recording.sampling_rate_hz == config.signal.sampling_rate
     assert recording.duration_s == pytest.approx(2.0)
     assert recording.signal_unit == "V"

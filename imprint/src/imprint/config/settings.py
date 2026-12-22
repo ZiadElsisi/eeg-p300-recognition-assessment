@@ -1,72 +1,77 @@
-"""Validated, immutable configuration models for Imprint."""
+"""
+This file reads  [default.Toml] and extracts all its sections and values.
+It then checks that every expected section and value is present, with nothing missing or unknown.
+Next, it creates a settings object for each section.
+ Finally, it wraps all of them in a single ImprintConfig object and returns it to the rest of the system
 
+"""
 from __future__ import annotations
-
 from dataclasses import asdict, dataclass
 import json
 import math
-from numbers import Integral, Real
 from pathlib import Path
 from typing import Any
 
 
-def _finite_real(name: str, value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value)):
+
+def _finite_real (name: str, value ) :
+    """check that the value is real and finite value"""
+
+    if  type(value) not in (int,float) or not math.isfinite(value):
         raise ValueError(f"{name} must be a finite number")
-    return float(value)
+    return value
+
+
+def _fraction(name, value):
+    """Check that The value ranges between 0 and 1"""
+
+    if not 0 <= _finite_real(name, value) <= 1:
+        raise ValueError(f"{name} must be between 0 and 1")
+    return value
 
 
 def _positive_int(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
+    """check that the value is Positive Integer"""
+
+    if not (type(value) == int)  or (value <= 0) :
         raise ValueError(f"{name} must be a positive integer")
     return int(value)
 
 
-def _nonnegative_int(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer")
-    return int(value)
 
 
-def _names(name: str, values: tuple[str, ...]) -> None:
-    if not values or any(not isinstance(value, str) or not value.strip() for value in values):
-        raise ValueError(f"{name} must contain non-empty names")
-    if len(values) != len(set(values)):
-        raise ValueError(f"{name} must not contain duplicate names")
 
-
-@dataclass(frozen=True)
+@dataclass(frozen=True) ## frozen : Locks it so data fields can't be modified
 class SignalSettings:
     sampling_rate: float
     brain_channel_count: int
     eye_channel_count: int
-    total_channel_count: int
     signal_unit: str
     brain_channels: tuple[str, ...]
     primary_p300_channel: str
-    eye_channels: tuple[str, ...] | None = None
-    eye_device_inputs: tuple[str, ...] | None = None
+    eye_channels: tuple[str, ...] = None
+    eye_device_inputs: tuple[str, ...] = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) :
         if _finite_real("signal.sampling_rate", self.sampling_rate) <= 0:
             raise ValueError("signal.sampling_rate must be positive")
         _positive_int("signal.brain_channel_count", self.brain_channel_count)
         _positive_int("signal.eye_channel_count", self.eye_channel_count)
-        _positive_int("signal.total_channel_count", self.total_channel_count)
-        _names("signal.brain_channels", self.brain_channels)
+
         if self.brain_channel_count != len(self.brain_channels):
             raise ValueError("signal.brain_channel_count must match signal.brain_channels")
-        if self.total_channel_count != self.brain_channel_count + self.eye_channel_count:
-            raise ValueError("signal.total_channel_count must equal brain plus eye channel counts")
         if self.signal_unit != "V":
             raise ValueError("signal.signal_unit must be canonical volts ('V')")
         if self.primary_p300_channel not in self.brain_channels:
             raise ValueError("signal.primary_p300_channel must be one of the brain channels")
-        for key, channels in (("eye_channels", self.eye_channels), ("eye_device_inputs", self.eye_device_inputs)):
-            if channels is not None:
-                if len(channels) != self.eye_channel_count:
-                    raise ValueError(f"signal.{key} must contain exactly {self.eye_channel_count} entries")
-                _names(f"signal.{key}", channels)
+
+        if self.eye_channels and len(self.eye_channels) != self.eye_channel_count:
+            raise ValueError("signal.eye_channels must match signal.eye_channel_count")
+
+        if self.eye_device_inputs and  len(self.eye_device_inputs) != self.eye_channel_count:
+
+            raise ValueError("signal.eye_device_inputs must match signal.eye_channel_count")
+
         if self.eye_channels and set(self.brain_channels).intersection(self.eye_channels):
             raise ValueError("signal.brain_channels and signal.eye_channels must not overlap")
 
@@ -77,13 +82,13 @@ class FilteringSettings:
     low_cutoff_hz: float
     high_cutoff_hz: float
     zero_phase: bool
-    filter_order: int | None = None
+    filter_order: int  = None
 
-    def validate(self, sampling_rate: float) -> None:
+    def validate(self, sampling_rate: float) :
         low = _finite_real("filtering.low_cutoff_hz", self.low_cutoff_hz)
         high = _finite_real("filtering.high_cutoff_hz", self.high_cutoff_hz)
-        if self.filter_type.lower() != "butterworth":
-            raise ValueError("filtering.filter_type must be 'butterworth'")
+
+
         if low <= 0 or low >= high:
             raise ValueError("filtering cutoffs must satisfy 0 < low_cutoff_hz < high_cutoff_hz")
         if high >= sampling_rate / 2:
@@ -101,11 +106,12 @@ class EpochSettings:
     baseline_start_seconds: float
     baseline_end_seconds: float
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) :
         start = _finite_real("epoching.epoch_start_seconds", self.epoch_start_seconds)
         end = _finite_real("epoching.epoch_end_seconds", self.epoch_end_seconds)
         baseline_start = _finite_real("epoching.baseline_start_seconds", self.baseline_start_seconds)
         baseline_end = _finite_real("epoching.baseline_end_seconds", self.baseline_end_seconds)
+
         if start >= end:
             raise ValueError("epoching.epoch_start_seconds must be earlier than epoch_end_seconds")
         if baseline_start >= baseline_end:
@@ -120,7 +126,7 @@ class ArtifactRejectionSettings:
     apply_to_brain_channels: bool
     inconclusive_on_poor_recording: bool
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) :
         if _finite_real("artifact_rejection.peak_to_peak_threshold_uv", self.peak_to_peak_threshold_uv) <= 0:
             raise ValueError("artifact_rejection.peak_to_peak_threshold_uv must be positive")
         if not isinstance(self.apply_to_brain_channels, bool):
@@ -136,9 +142,10 @@ class P300Settings:
     measurement_end_ms: float
     measurement: str
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) :
         start = _finite_real("p300.measurement_start_ms", self.measurement_start_ms)
         end = _finite_real("p300.measurement_end_ms", self.measurement_end_ms)
+
         if not isinstance(self.channel, str) or not self.channel.strip():
             raise ValueError("p300.channel must be a non-empty channel name")
         if start < 0:
@@ -165,34 +172,24 @@ class SyntheticP300Settings:
     trial_latency_sd_ms: float
     channel_gains: tuple[tuple[str, float], ...]
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) :
         if _finite_real("synthetic_p300.peak_latency_ms", self.peak_latency_ms) <= 0:
             raise ValueError("synthetic_p300.peak_latency_ms must be positive")
         if _finite_real("synthetic_p300.width_ms", self.width_ms) <= 0:
             raise ValueError("synthetic_p300.width_ms must be positive")
-        for name in (
-            "recognized_amplitude_uv", "baseline_amplitude_uv", "target_amplitude_uv",
-            "selected_irrelevance_amplitude_uv", "trial_amplitude_sd_uv",
-        ):
+
+        for name in ("recognized_amplitude_uv", "baseline_amplitude_uv", "target_amplitude_uv","selected_irrelevance_amplitude_uv", "trial_amplitude_sd_uv",):
             if _finite_real(f"synthetic_p300.{name}", getattr(self, name)) < 0:
                 raise ValueError(f"synthetic_p300.{name} must be non-negative")
-        if self.selected_irrelevance_count and not (
-            abs(self.selected_irrelevance_amplitude_uv - self.recognized_amplitude_uv)
-            < abs(self.baseline_amplitude_uv - self.recognized_amplitude_uv)
-        ):
-            raise ValueError(
-                "synthetic_p300 selected Irrelevance amplitude must be closer to the recognized level than baseline"
-            )
-        scale = _finite_real("synthetic_p300.reduced_attention_amplitude_scale", self.reduced_attention_amplitude_scale)
-        if not 0 <= scale <= 1:
-            raise ValueError("synthetic_p300.reduced_attention_amplitude_scale must be between 0 and 1")
+
+
+
+        _fraction("synthetic_p300.reduced_attention_amplitude_scale", self.reduced_attention_amplitude_scale)
+
         if _finite_real("synthetic_p300.trial_latency_sd_ms", self.trial_latency_sd_ms) < 0:
             raise ValueError("synthetic_p300.trial_latency_sd_ms must be non-negative")
-        _nonnegative_int("synthetic_p300.selected_irrelevance_count", self.selected_irrelevance_count)
         if not self.channel_gains:
             raise ValueError("synthetic_p300.channel_gains must not be empty")
-        names = [name for name, _ in self.channel_gains]
-        _names("synthetic_p300.channel_gains", tuple(names))
         for name, gain in self.channel_gains:
             if _finite_real(f"synthetic_p300.channel_gains.{name}", gain) < 0:
                 raise ValueError(f"synthetic_p300.channel_gains.{name} must be non-negative")
@@ -205,18 +202,13 @@ class BootstrapSettings:
     minimum_probe_epochs: int
     comparison_groups: tuple[str, ...]
     equalize_samples: bool
-    resampling_method: str | None = None
+    resampling_method: str  = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(self) :
         _positive_int("bootstrap.iterations", self.iterations)
         _positive_int("bootstrap.minimum_probe_epochs", self.minimum_probe_epochs)
-        threshold = _finite_real("bootstrap.recognition_threshold", self.recognition_threshold)
-        if not 0 <= threshold <= 1:
-            raise ValueError("bootstrap.recognition_threshold must be between 0 and 1")
-        if self.comparison_groups != ("Probe", "Irrelevance"):
-            raise ValueError("bootstrap.comparison_groups must be ['Probe', 'Irrelevance']")
-        if not isinstance(self.equalize_samples, bool) or not self.equalize_samples:
-            raise ValueError("bootstrap.equalize_samples must be true for the primary comparison")
+        _fraction("bootstrap.recognition_threshold", self.recognition_threshold)
+
         if self.resampling_method is not None:
             if not isinstance(self.resampling_method, str) or not self.resampling_method.strip():
                 raise ValueError("bootstrap.resampling_method must be a non-empty string when specified")
@@ -241,30 +233,20 @@ class BlinkCorrectionSettings:
     eog_blink_window_duration_ms: float = 100.0
     eog_blink_window_step_ms: float = 25.0
 
-    def __post_init__(self) -> None:
-        if self.method != "regression":
-            raise ValueError("blink_correction.method must be 'regression'")
+    def __post_init__(self) :
+
         for name in ("use_eye_channels", "compare_probe_irrelevance", "require_significant_fisher_test", "remove_category_average_response"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"blink_correction.{name} must be a boolean")
-        threshold = _finite_real("blink_correction.blink_ratio_difference_threshold", self.blink_ratio_difference_threshold)
-        if not 0 <= threshold <= 1:
-            raise ValueError("blink_correction.blink_ratio_difference_threshold must be between 0 and 1")
+
+        _fraction("blink_correction.blink_ratio_difference_threshold", self.blink_ratio_difference_threshold)
+
         if self.fisher_significance_level is not None:
             level = _finite_real("blink_correction.fisher_significance_level", self.fisher_significance_level)
             if not 0 < level < 1:
                 raise ValueError("blink_correction.fisher_significance_level must be between 0 and 1")
-        if self.fisher_test_alternative is not None and (
-            not isinstance(self.fisher_test_alternative, str)
-            or self.fisher_test_alternative not in {"greater", "less", "two-sided"}
-        ):
-            raise ValueError(
-                "blink_correction.fisher_test_alternative must be 'greater', 'less', or 'two-sided'"
-            )
-        if self.eog_blink_channel_names is not None:
-            if len(self.eog_blink_channel_names) not in (1, 2):
-                raise ValueError("blink_correction.eog_blink_channel_names must name one channel or an ordered pair")
-            _names("blink_correction.eog_blink_channel_names", self.eog_blink_channel_names)
+
+
         if _finite_real("blink_correction.eog_blink_peak_to_peak_threshold_uv", self.eog_blink_peak_to_peak_threshold_uv) <= 0:
             raise ValueError("blink_correction.eog_blink_peak_to_peak_threshold_uv must be positive")
         if _finite_real("blink_correction.eog_blink_window_duration_ms", self.eog_blink_window_duration_ms) <= 0:
@@ -283,16 +265,13 @@ class CountermeasureSettings:
     compare_against_remaining_irrelevance: bool
     deception_flag_on_detection: bool
 
-    def __post_init__(self) -> None:
-        threshold = _finite_real("countermeasure.irrelevance_comparison_threshold", self.irrelevance_comparison_threshold)
-        if not 0 <= threshold <= 1:
-            raise ValueError("countermeasure.irrelevance_comparison_threshold must be between 0 and 1")
+    def __post_init__(self) :
+
+        _fraction("countermeasure.irrelevance_comparison_threshold", self.irrelevance_comparison_threshold)
         if _finite_real("countermeasure.reaction_time_difference_threshold_ms", self.reaction_time_difference_threshold_ms) <= 0:
             raise ValueError("countermeasure.reaction_time_difference_threshold_ms must be positive")
-        _positive_int(
-            "countermeasure.reaction_time_difference_minimum_valid_trials",
-            self.reaction_time_difference_minimum_valid_trials,
-        )
+
+        _positive_int("countermeasure.reaction_time_difference_minimum_valid_trials",self.reaction_time_difference_minimum_valid_trials)
         for name in ("compare_against_remaining_irrelevance", "deception_flag_on_detection"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"countermeasure.{name} must be a boolean")
@@ -305,9 +284,7 @@ class AttentionEvaluationSettings:
     attention_threshold: float
 
     def __post_init__(self) -> None:
-        threshold = _finite_real("attention_evaluation.attention_threshold", self.attention_threshold)
-        if not 0 <= threshold <= 1:
-            raise ValueError("attention_evaluation.attention_threshold must be between 0 and 1")
+        _fraction("attention_evaluation.attention_threshold", self.attention_threshold)
 
 
 @dataclass(frozen=True)
@@ -319,29 +296,15 @@ class AdditionalDeceptionChecksSettings:
     reaction_time_anomaly_minimum_valid_trials: int
     reaction_time_anomaly_response_policy: str
 
-    def __post_init__(self) -> None:
-        threshold = _finite_real("additional_deception_checks.deception_checks_threshold", self.deception_checks_threshold)
-        if not 0 <= threshold <= 1:
-            raise ValueError("additional_deception_checks.deception_checks_threshold must be between 0 and 1")
-        cutoff = _finite_real(
-            "additional_deception_checks.reaction_time_anomaly_modified_z_cutoff",
-            self.reaction_time_anomaly_modified_z_cutoff,
-        )
+    def __post_init__(self):
+        _fraction("additional_deception_checks.deception_checks_threshold", self.deception_checks_threshold)
+
+        cutoff = _finite_real("additional_deception_checks.reaction_time_anomaly_modified_z_cutoff",self.reaction_time_anomaly_modified_z_cutoff)
         if cutoff <= 0:
             raise ValueError(
                 "additional_deception_checks.reaction_time_anomaly_modified_z_cutoff must be positive"
             )
-        _positive_int(
-            "additional_deception_checks.reaction_time_anomaly_minimum_valid_trials",
-            self.reaction_time_anomaly_minimum_valid_trials,
-        )
-        if not isinstance(self.reaction_time_anomaly_response_policy, str) or self.reaction_time_anomaly_response_policy not in (
-            "include_all", "correct_only"
-        ):
-            raise ValueError(
-                "additional_deception_checks.reaction_time_anomaly_response_policy "
-                "must be 'include_all' or 'correct_only'"
-            )
+        _positive_int("additional_deception_checks.reaction_time_anomaly_minimum_valid_trials",self.reaction_time_anomaly_minimum_valid_trials,)
 
 
 @dataclass(frozen=True)
@@ -360,19 +323,22 @@ class SessionSettings:
     initial_delay_seconds: float = 1.0
     legacy_fixed_inter_event_interval_seconds: float = 1.0
 
-    def __post_init__(self) -> None:
-        _names("session.probe_pictures", self.probe_pictures)
+    def __post_init__(self) :
         for field_name in (
             "picture_set_count", "probe_pictures_per_set", "irrelevance_pictures_per_set",
             "target_pictures_per_set", "repetitions_per_picture", "block_count",
         ):
             _positive_int(f"session.{field_name}", getattr(self, field_name))
+
         if self.probe_pictures_per_set * self.picture_set_count != len(self.probe_pictures):
             raise ValueError("session.probe_pictures must match probe_pictures_per_set × picture_set_count")
+
         if _finite_real("session.picture_duration_ms", self.picture_duration_ms) <= 0:
             raise ValueError("session.picture_duration_ms must be positive")
+
         low = _finite_real("session.inter_picture_interval_min_seconds", self.inter_picture_interval_min_seconds)
         high = _finite_real("session.inter_picture_interval_max_seconds", self.inter_picture_interval_max_seconds)
+
         if low <= 0 or low > high:
             raise ValueError("session interval minimum must be positive and no greater than its maximum")
         if _finite_real("session.approximate_stimulus_duration_minutes", self.approximate_stimulus_duration_minutes) <= 0:
@@ -381,8 +347,9 @@ class SessionSettings:
             raise ValueError("session.initial_delay_seconds must be non-negative")
         if _finite_real("session.legacy_fixed_inter_event_interval_seconds", self.legacy_fixed_inter_event_interval_seconds) <= 0:
             raise ValueError("session.legacy_fixed_inter_event_interval_seconds must be positive")
-        if self.total_trials % self.block_count:
-            raise ValueError("session.block_count must divide the derived total trial count")
+        if self.total_trials % self.block_count != 0:
+            raise ValueError("session.total_trials must divide evenly into block_count")
+
 
     @property
     def picture_count(self) -> int:
@@ -400,19 +367,11 @@ class SessionSettings:
     def trials_per_block(self) -> int:
         return self.total_trials // self.block_count
 
-    @property
-    def maximum_schedule_duration_seconds(self) -> float:
-        """Maximum nominal session span from the configured upper interval bound."""
-        return (
-            self.initial_delay_seconds
-            + max(0, self.total_trials - 1) * self.inter_picture_interval_max_seconds
-            + self.picture_duration_ms / 1000.0
-        )
+
 
 
 @dataclass(frozen=True)
 class SyntheticSettings:
-    """Synthetic generator settings, with acquisition/seed inherited centrally."""
 
     n_channels: int
     sampling_rate: float
@@ -444,13 +403,14 @@ class SyntheticSettings:
         _positive_int("synthetic.n_channels", self.n_channels)
         if _finite_real("synthetic.sampling_rate", self.sampling_rate) <= 0:
             raise ValueError("synthetic.sampling_rate must be positive")
-        if _nonnegative_int("reproducibility.default_seed", self.seed) != self.seed:
-            raise ValueError("reproducibility.default_seed must be a non-negative integer")
+
         if _finite_real("synthetic.duration_s", self.duration_s) <= 0 or self.n_samples < 1:
             raise ValueError("synthetic.duration_s must produce at least one sample")
+
         for name in ("brain_noise_uv", "alpha_uv", "line_noise_uv", "drift_uv"):
             if _finite_real(f"synthetic.{name}", getattr(self, name)) < 0:
                 raise ValueError(f"synthetic.{name} must be non-negative")
+
         for name, band in (
             ("alpha_band_hz", self.alpha_band_hz),
             ("drift_band_hz", self.drift_band_hz),
@@ -459,15 +419,15 @@ class SyntheticSettings:
             ("line_channel_gain_range", self.line_channel_gain_range),
             ("drift_component_weight_range", self.drift_component_weight_range),
         ):
+
             if len(band) != 2 or not all(math.isfinite(float(value)) for value in band):
                 raise ValueError(f"synthetic.{name} must contain two finite frequencies")
             if band[0] < 0 or band[0] >= band[1]:
                 raise ValueError(f"synthetic.{name} must satisfy 0 <= low < high")
             if name in ("alpha_band_hz", "drift_band_hz", "alpha_envelope_frequency_range_hz") and band[1] >= self.sampling_rate / 2:
                 raise ValueError(f"synthetic.{name} must be below Nyquist")
-        modulation = _finite_real("synthetic.alpha_envelope_modulation", self.alpha_envelope_modulation)
-        if not 0 <= modulation <= 1:
-            raise ValueError("synthetic.alpha_envelope_modulation must be between 0 and 1")
+
+        _fraction("synthetic.alpha_envelope_modulation", self.alpha_envelope_modulation)
         _positive_int("synthetic.drift_component_count", self.drift_component_count)
         line_frequency = _finite_real("synthetic.line_frequency_hz", self.line_freq_hz)
         if self.line_noise_uv > 0 and not 0 < line_frequency < self.sampling_rate / 2:
@@ -484,7 +444,6 @@ class ReproducibilitySettings:
     capture_source_identity: bool
 
     def __post_init__(self) -> None:
-        _nonnegative_int("reproducibility.default_seed", self.default_seed)
         for name in (
             "capture_effective_config", "capture_overrides", "capture_code_revision",
             "capture_software_versions", "capture_source_identity",
@@ -518,12 +477,9 @@ class ImprintConfig:
         self.filtering.validate(self.signal.sampling_rate)
         if self.p300.channel != self.signal.primary_p300_channel:
             raise ValueError("p300.channel must match signal.primary_p300_channel")
-        if self.p300.channel not in self.signal.brain_channels:
-            raise ValueError("p300.channel must be one of signal.brain_channels")
+
         if self.blink_correction.eog_blink_window_duration_ms > self.session.picture_duration_ms:
             raise ValueError("blink-correction window duration must fit within the stimulus presentation")
-        if self.synthetic.n_channels != self.signal.total_channel_count:
-            raise ValueError("synthetic channel count must match signal.total_channel_count")
         if self.synthetic.sampling_rate != self.signal.sampling_rate:
             raise ValueError("synthetic sampling rate must match signal.sampling_rate")
         if self.synthetic.seed != self.reproducibility.default_seed:
@@ -543,39 +499,21 @@ class ImprintConfig:
 
     def to_dict(self) -> dict[str, Any]:
         """Return the effective configuration, including values derived at load time."""
-        result = {
-            "signal": asdict(self.signal),
-            "filtering": asdict(self.filtering),
-            "epoching": asdict(self.epoching),
-            "artifact_rejection": asdict(self.artifact_rejection),
-            "p300": asdict(self.p300),
-            "bootstrap": asdict(self.bootstrap),
-            "blink_correction": asdict(self.blink_correction),
-            "countermeasure": asdict(self.countermeasure),
-            "attention_evaluation": asdict(self.attention_evaluation),
-            "additional_deception_checks": asdict(self.additional_deception_checks),
-            "session": asdict(self.session),
-            "synthetic": asdict(self.synthetic),
-            "synthetic_p300": {
-                **asdict(self.synthetic_p300),
-                "channel_gains": dict(self.synthetic_p300.channel_gains),
-            },
-            "reproducibility": asdict(self.reproducibility),
-            "evaluation": {"keep_proxy_labels_explicit": self.keep_proxy_labels_explicit},
-            "reporting": {
-                "output_directory": self.reporting_output_directory,
-                "format": self.reporting_format,
-            },
-        }
-        result["signal"]["channel_count"] = self.signal.total_channel_count
-        result["session"]["picture_count"] = self.session.picture_count
-        result["session"]["total_trials"] = self.session.total_trials
-        result["session"]["trials_per_block"] = self.session.trials_per_block
-        result["overrides"] = (
-            json.loads(self.overrides_json)
-            if self.reproducibility.capture_overrides
-            else {}
+        result = asdict(self)
+        result["synthetic_p300"]["channel_gains"] = dict(self.synthetic_p300.channel_gains)
+        result["session"].update(
+            picture_count=self.session.picture_count,
+            total_trials=self.session.total_trials,
+            trials_per_block=self.session.trials_per_block,
         )
+        # Keep the same sections as the TOML file.
+        result["evaluation"] = {"keep_proxy_labels_explicit": result.pop("keep_proxy_labels_explicit")}
+        result["reporting"] = {
+            "output_directory": result.pop("reporting_output_directory"),
+            "format": result.pop("reporting_format"),
+        }
+        result["overrides"] = json.loads(self.overrides_json) if self.reproducibility.capture_overrides else {}
+        del result["overrides_json"]
         return result
 
     def to_json(self, *, indent: int = 2) -> str:

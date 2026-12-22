@@ -68,8 +68,8 @@ class SyntheticDataSource(DataSource):
             # These are semantic placeholders, not approved hardware input names.
             eye_names = ("EYE_HORIZONTAL", "EYE_VERTICAL")
         channels.extend(ChannelInfo(name, ChannelRole.EYE, "V") for name in eye_names)
-        if len(channels) != signal.total_channel_count:
-            raise ValueError("configured channel metadata does not match total_channel_count")
+        if len(channels) != signal.brain_channel_count + signal.eye_channel_count:
+            raise ValueError("configured channel metadata does not match the brain and eye channel counts")
         return tuple(channels)
 
     def _load(self) -> Recording:
