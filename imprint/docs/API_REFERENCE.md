@@ -53,7 +53,7 @@ Loads `configs/default.toml` into frozen, validated dataclasses. Invalid values 
 | `default_config_path() -> Path` | Returns the path of `imprint/configs/default.toml`. It does not check that the file exists; `load_config` does. |
 | `load_config(path=None, *, overrides=None) -> ImprintConfig` | Reads the TOML file, deep-merges `overrides` (nested dictionaries by section) over it, validates everything and returns the config. A relative path that does not exist is resolved against the `configs/` folder. Overrides are recorded in the result as JSON. Raises `FileNotFoundError` for a missing file and `ValueError` for bad TOML, unknown or missing sections and keys, or invalid values. |
 
-Internal: `_is_dict`, `_keys`, `_required` check TOML shapes; `_as_tuple` turns a TOML list into a tuple and keeps a missing optional setting as `None`; `_merge` applies overrides; `_build_config` builds the settings objects.
+Internal: `_is_dict`, `_reject_unknown_keys`, `_required` check TOML shapes; `_as_tuple` turns a TOML list into a tuple and keeps a missing optional setting as `None`; `_merge` applies overrides; `_build_config` builds the settings objects.
 
 ### `config/__init__.py`
 
