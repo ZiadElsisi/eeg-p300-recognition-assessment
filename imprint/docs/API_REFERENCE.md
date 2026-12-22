@@ -118,11 +118,16 @@ The data contracts everything else shares.
 
 Internal: `_freeze_metadata` checks and recursively freezes metadata.
 
-### `core/identifiers.py`
+### `core/value_validation.py`
+
+Shared checks. The number checks return the value when it is valid and raise `ValueError` naming the setting when it is not; `config/settings.py` uses them.
 
 | API | What it does |
 |---|---|
 | `validate_observable_text(value, *, field)` | Raises if the text contains a condition word (`knowing`, `innocent`, `inattentive`, …), ignoring case and punctuation. This stops ground truth leaking through IDs or metadata. It cannot recognise codes or aliases that contain no condition word. |
+| `finite_real(name, value)` | Accepts a finite `int` or `float`. Rejects booleans, NaN, infinity and NumPy numbers. |
+| `fraction(name, value)` | The same, and between 0 and 1 inclusive. |
+| `positive_int(name, value) -> int` | Accepts an `int` above 0. Rejects booleans and NumPy integers. |
 
 ### `core/interfaces.py`
 

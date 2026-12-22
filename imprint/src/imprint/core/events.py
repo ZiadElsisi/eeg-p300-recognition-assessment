@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 import math
 
-from .identifiers import validate_observable_text
+from .value_validation import validate_observable_text
 
 
 class EventLabel(str, Enum):
@@ -28,7 +28,7 @@ class StimulusEvent:
     stimulus_id: str | None = None
 
     def __post_init__(self) -> None:
-        ## Check that ("participant_id", "trial_id", "block_id") are valid strings without embedding any ground truth
+        """ Check that ("participant_id", "trial_id", "block_id") are valid strings without embedding any ground truth"""
         for name in ("participant_id", "trial_id", "block_id"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():

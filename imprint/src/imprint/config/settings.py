@@ -10,33 +10,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-
-
-def _finite_real (name: str, value ) :
-    """check that the value is real and finite value"""
-
-    if  type(value) not in (int,float) or not math.isfinite(value):
-        raise ValueError(f"{name} must be a finite number")
-    return value
-
-
-def _fraction(name, value):
-    """Check that The value ranges between 0 and 1"""
-
-    if not 0 <= _finite_real(name, value) <= 1:
-        raise ValueError(f"{name} must be between 0 and 1")
-    return value
-
-
-def _positive_int(name: str, value: object) -> int:
-    """check that the value is Positive Integer"""
-
-    if not (type(value) == int)  or (value <= 0) :
-        raise ValueError(f"{name} must be a positive integer")
-    return int(value)
-
-
-
+from ..core.value_validation import finite_real, fraction, positive_int
 
 
 @dataclass(frozen=True) ## frozen : Locks it so data fields can't be modified
@@ -51,10 +25,10 @@ class SignalSettings:
     eye_device_inputs: tuple[str, ...] = None
 
     def __post_init__(self) :
-        if _finite_real("signal.sampling_rate", self.sampling_rate) <= 0:
+        if finite_real("signal.sampling_rate", self.sampling_rate) <= 0:
             raise ValueError("signal.sampling_rate must be positive")
-        _positive_int("signal.brain_channel_count", self.brain_channel_count)
-        _positive_int("signal.eye_channel_count", self.eye_channel_count)
+        positive_int("signal.brain_channel_count", self.brain_channel_count)
+        positive_int("signal.eye_channel_count", self.eye_channel_count)
 
         if self.brain_channel_count != len(self.brain_channels):
             raise ValueError("signal.brain_channel_count must match signal.brain_channels")
@@ -83,8 +57,8 @@ class FilteringSettings:
     filter_order: int  = None
 
     def validate(self, sampling_rate: float) :
-        low = _finite_real("filtering.low_cutoff_hz", self.low_cutoff_hz)
-        high = _finite_real("filtering.high_cutoff_hz", self.high_cutoff_hz)
+        low = finite_real("filtering.low_cutoff_hz", self.low_cutoff_hz)
+        high = finite_real("filtering.high_cutoff_hz", self.high_cutoff_hz)
 
 
         if low <= 0 or low >= high:
@@ -94,7 +68,7 @@ class FilteringSettings:
         if not isinstance(self.zero_phase, bool):
             raise ValueError("filtering.zero_phase must be a boolean")
         if self.filter_order is not None:
-            _positive_int("filtering.filter_order", self.filter_order)
+            positive_int("filtering.filter_order", self.filter_order)
 
 
 @dataclass(frozen=True)
@@ -105,10 +79,10 @@ class EpochSettings:
     baseline_end_seconds: float
 
     def __post_init__(self) :
-        start = _finite_real("epoching.epoch_start_seconds", self.epoch_start_seconds)
-        end = _finite_real("epoching.epoch_end_seconds", self.epoch_end_seconds)
-        baseline_start = _finite_real("epoching.baseline_start_seconds", self.baseline_start_seconds)
-        baseline_end = _finite_real("epoching.baseline_end_seconds", self.baseline_end_seconds)
+        start = finite_real("epoching.epoch_start_seconds", self.epoch_start_seconds)
+        end = finite_real("epoching.epoch_end_seconds", self.epoch_end_seconds)
+        baseline_start = finite_real("epoching.baseline_start_seconds", self.baseline_start_seconds)
+        baseline_end = finite_real("epoching.baseline_end_seconds", self.baseline_end_seconds)
 
         if start >= end:
             raise ValueError("epoching.epoch_start_seconds must be earlier than epoch_end_seconds")
@@ -125,7 +99,7 @@ class ArtifactRejectionSettings:
     inconclusive_on_poor_recording: bool
 
     def __post_init__(self) :
-        if _finite_real("artifact_rejection.peak_to_peak_threshold_uv", self.peak_to_peak_threshold_uv) <= 0:
+        if finite_real("artifact_rejection.peak_to_peak_threshold_uv", self.peak_to_peak_threshold_uv) <= 0:
             raise ValueError("artifact_rejection.peak_to_peak_threshold_uv must be positive")
         if not isinstance(self.apply_to_brain_channels, bool):
             raise ValueError("artifact_rejection.apply_to_brain_channels must be a boolean")
@@ -141,8 +115,8 @@ class P300Settings:
     measurement: str
 
     def __post_init__(self) :
-        start = _finite_real("p300.measurement_start_ms", self.measurement_start_ms)
-        end = _finite_real("p300.measurement_end_ms", self.measurement_end_ms)
+        start = finite_real("p300.measurement_start_ms", self.measurement_start_ms)
+        end = finite_real("p300.measurement_end_ms", self.measurement_end_ms)
 
         if not isinstance(self.channel, str) or not self.channel.strip():
             raise ValueError("p300.channel must be a non-empty channel name")
@@ -171,25 +145,25 @@ class SyntheticP300Settings:
     channel_gains: tuple[tuple[str, float], ...]
 
     def __post_init__(self) :
-        if _finite_real("synthetic_p300.peak_latency_ms", self.peak_latency_ms) <= 0:
+        if finite_real("synthetic_p300.peak_latency_ms", self.peak_latency_ms) <= 0:
             raise ValueError("synthetic_p300.peak_latency_ms must be positive")
-        if _finite_real("synthetic_p300.width_ms", self.width_ms) <= 0:
+        if finite_real("synthetic_p300.width_ms", self.width_ms) <= 0:
             raise ValueError("synthetic_p300.width_ms must be positive")
 
         for name in ("recognized_amplitude_uv", "baseline_amplitude_uv", "target_amplitude_uv","selected_irrelevance_amplitude_uv", "trial_amplitude_sd_uv",):
-            if _finite_real(f"synthetic_p300.{name}", getattr(self, name)) < 0:
+            if finite_real(f"synthetic_p300.{name}", getattr(self, name)) < 0:
                 raise ValueError(f"synthetic_p300.{name} must be non-negative")
 
 
 
-        _fraction("synthetic_p300.reduced_attention_amplitude_scale", self.reduced_attention_amplitude_scale)
+        fraction("synthetic_p300.reduced_attention_amplitude_scale", self.reduced_attention_amplitude_scale)
 
-        if _finite_real("synthetic_p300.trial_latency_sd_ms", self.trial_latency_sd_ms) < 0:
+        if finite_real("synthetic_p300.trial_latency_sd_ms", self.trial_latency_sd_ms) < 0:
             raise ValueError("synthetic_p300.trial_latency_sd_ms must be non-negative")
         if not self.channel_gains:
             raise ValueError("synthetic_p300.channel_gains must not be empty")
         for name, gain in self.channel_gains:
-            if _finite_real(f"synthetic_p300.channel_gains.{name}", gain) < 0:
+            if finite_real(f"synthetic_p300.channel_gains.{name}", gain) < 0:
                 raise ValueError(f"synthetic_p300.channel_gains.{name} must be non-negative")
 
 
@@ -203,9 +177,9 @@ class BootstrapSettings:
     resampling_method: str  = None
 
     def __post_init__(self) :
-        _positive_int("bootstrap.iterations", self.iterations)
-        _positive_int("bootstrap.minimum_probe_epochs", self.minimum_probe_epochs)
-        _fraction("bootstrap.recognition_threshold", self.recognition_threshold)
+        positive_int("bootstrap.iterations", self.iterations)
+        positive_int("bootstrap.minimum_probe_epochs", self.minimum_probe_epochs)
+        fraction("bootstrap.recognition_threshold", self.recognition_threshold)
 
         if self.resampling_method is not None:
             if not isinstance(self.resampling_method, str) or not self.resampling_method.strip():
@@ -237,19 +211,19 @@ class BlinkCorrectionSettings:
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"blink_correction.{name} must be a boolean")
 
-        _fraction("blink_correction.blink_ratio_difference_threshold", self.blink_ratio_difference_threshold)
+        fraction("blink_correction.blink_ratio_difference_threshold", self.blink_ratio_difference_threshold)
 
         if self.fisher_significance_level is not None:
-            level = _finite_real("blink_correction.fisher_significance_level", self.fisher_significance_level)
+            level = finite_real("blink_correction.fisher_significance_level", self.fisher_significance_level)
             if not 0 < level < 1:
                 raise ValueError("blink_correction.fisher_significance_level must be between 0 and 1")
 
 
-        if _finite_real("blink_correction.eog_blink_peak_to_peak_threshold_uv", self.eog_blink_peak_to_peak_threshold_uv) <= 0:
+        if finite_real("blink_correction.eog_blink_peak_to_peak_threshold_uv", self.eog_blink_peak_to_peak_threshold_uv) <= 0:
             raise ValueError("blink_correction.eog_blink_peak_to_peak_threshold_uv must be positive")
-        if _finite_real("blink_correction.eog_blink_window_duration_ms", self.eog_blink_window_duration_ms) <= 0:
+        if finite_real("blink_correction.eog_blink_window_duration_ms", self.eog_blink_window_duration_ms) <= 0:
             raise ValueError("blink_correction.eog_blink_window_duration_ms must be positive")
-        if _finite_real("blink_correction.eog_blink_window_step_ms", self.eog_blink_window_step_ms) <= 0:
+        if finite_real("blink_correction.eog_blink_window_step_ms", self.eog_blink_window_step_ms) <= 0:
             raise ValueError("blink_correction.eog_blink_window_step_ms must be positive")
         if self.eog_blink_window_step_ms > self.eog_blink_window_duration_ms:
             raise ValueError("blink_correction.eog_blink_window_step_ms must not exceed its window duration")
@@ -265,11 +239,11 @@ class CountermeasureSettings:
 
     def __post_init__(self) :
 
-        _fraction("countermeasure.irrelevance_comparison_threshold", self.irrelevance_comparison_threshold)
-        if _finite_real("countermeasure.reaction_time_difference_threshold_ms", self.reaction_time_difference_threshold_ms) <= 0:
+        fraction("countermeasure.irrelevance_comparison_threshold", self.irrelevance_comparison_threshold)
+        if finite_real("countermeasure.reaction_time_difference_threshold_ms", self.reaction_time_difference_threshold_ms) <= 0:
             raise ValueError("countermeasure.reaction_time_difference_threshold_ms must be positive")
 
-        _positive_int("countermeasure.reaction_time_difference_minimum_valid_trials",self.reaction_time_difference_minimum_valid_trials)
+        positive_int("countermeasure.reaction_time_difference_minimum_valid_trials",self.reaction_time_difference_minimum_valid_trials)
         for name in ("compare_against_remaining_irrelevance", "deception_flag_on_detection"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"countermeasure.{name} must be a boolean")
@@ -282,7 +256,7 @@ class AttentionEvaluationSettings:
     attention_threshold: float
 
     def __post_init__(self) -> None:
-        _fraction("attention_evaluation.attention_threshold", self.attention_threshold)
+        fraction("attention_evaluation.attention_threshold", self.attention_threshold)
 
 
 @dataclass(frozen=True)
@@ -295,14 +269,14 @@ class AdditionalDeceptionChecksSettings:
     reaction_time_anomaly_response_policy: str
 
     def __post_init__(self):
-        _fraction("additional_deception_checks.deception_checks_threshold", self.deception_checks_threshold)
+        fraction("additional_deception_checks.deception_checks_threshold", self.deception_checks_threshold)
 
-        cutoff = _finite_real("additional_deception_checks.reaction_time_anomaly_modified_z_cutoff",self.reaction_time_anomaly_modified_z_cutoff)
+        cutoff = finite_real("additional_deception_checks.reaction_time_anomaly_modified_z_cutoff",self.reaction_time_anomaly_modified_z_cutoff)
         if cutoff <= 0:
             raise ValueError(
                 "additional_deception_checks.reaction_time_anomaly_modified_z_cutoff must be positive"
             )
-        _positive_int("additional_deception_checks.reaction_time_anomaly_minimum_valid_trials",self.reaction_time_anomaly_minimum_valid_trials,)
+        positive_int("additional_deception_checks.reaction_time_anomaly_minimum_valid_trials",self.reaction_time_anomaly_minimum_valid_trials,)
 
 
 @dataclass(frozen=True)
@@ -326,24 +300,24 @@ class SessionSettings:
             "picture_set_count", "probe_pictures_per_set", "irrelevance_pictures_per_set",
             "target_pictures_per_set", "repetitions_per_picture", "block_count",
         ):
-            _positive_int(f"session.{field_name}", getattr(self, field_name))
+            positive_int(f"session.{field_name}", getattr(self, field_name))
 
         if self.probe_pictures_per_set * self.picture_set_count != len(self.probe_pictures):
             raise ValueError("session.probe_pictures must match probe_pictures_per_set × picture_set_count")
 
-        if _finite_real("session.picture_duration_ms", self.picture_duration_ms) <= 0:
+        if finite_real("session.picture_duration_ms", self.picture_duration_ms) <= 0:
             raise ValueError("session.picture_duration_ms must be positive")
 
-        low = _finite_real("session.inter_picture_interval_min_seconds", self.inter_picture_interval_min_seconds)
-        high = _finite_real("session.inter_picture_interval_max_seconds", self.inter_picture_interval_max_seconds)
+        low = finite_real("session.inter_picture_interval_min_seconds", self.inter_picture_interval_min_seconds)
+        high = finite_real("session.inter_picture_interval_max_seconds", self.inter_picture_interval_max_seconds)
 
         if low <= 0 or low > high:
             raise ValueError("session interval minimum must be positive and no greater than its maximum")
-        if _finite_real("session.approximate_stimulus_duration_minutes", self.approximate_stimulus_duration_minutes) <= 0:
+        if finite_real("session.approximate_stimulus_duration_minutes", self.approximate_stimulus_duration_minutes) <= 0:
             raise ValueError("session.approximate_stimulus_duration_minutes must be positive")
-        if _finite_real("session.initial_delay_seconds", self.initial_delay_seconds) < 0:
+        if finite_real("session.initial_delay_seconds", self.initial_delay_seconds) < 0:
             raise ValueError("session.initial_delay_seconds must be non-negative")
-        if _finite_real("session.legacy_fixed_inter_event_interval_seconds", self.legacy_fixed_inter_event_interval_seconds) <= 0:
+        if finite_real("session.legacy_fixed_inter_event_interval_seconds", self.legacy_fixed_inter_event_interval_seconds) <= 0:
             raise ValueError("session.legacy_fixed_inter_event_interval_seconds must be positive")
         if self.total_trials % self.block_count != 0:
             raise ValueError("session.total_trials must divide evenly into block_count")
@@ -398,15 +372,15 @@ class SyntheticSettings:
         return self.n_samples / self.sampling_rate
 
     def validate(self) -> None:
-        _positive_int("synthetic.n_channels", self.n_channels)
-        if _finite_real("synthetic.sampling_rate", self.sampling_rate) <= 0:
+        positive_int("synthetic.n_channels", self.n_channels)
+        if finite_real("synthetic.sampling_rate", self.sampling_rate) <= 0:
             raise ValueError("synthetic.sampling_rate must be positive")
 
-        if _finite_real("synthetic.duration_s", self.duration_s) <= 0 or self.n_samples < 1:
+        if finite_real("synthetic.duration_s", self.duration_s) <= 0 or self.n_samples < 1:
             raise ValueError("synthetic.duration_s must produce at least one sample")
 
         for name in ("brain_noise_uv", "alpha_uv", "line_noise_uv", "drift_uv"):
-            if _finite_real(f"synthetic.{name}", getattr(self, name)) < 0:
+            if finite_real(f"synthetic.{name}", getattr(self, name)) < 0:
                 raise ValueError(f"synthetic.{name} must be non-negative")
 
         for name, band in (
@@ -425,9 +399,9 @@ class SyntheticSettings:
             if name in ("alpha_band_hz", "drift_band_hz", "alpha_envelope_frequency_range_hz") and band[1] >= self.sampling_rate / 2:
                 raise ValueError(f"synthetic.{name} must be below Nyquist")
 
-        _fraction("synthetic.alpha_envelope_modulation", self.alpha_envelope_modulation)
-        _positive_int("synthetic.drift_component_count", self.drift_component_count)
-        line_frequency = _finite_real("synthetic.line_frequency_hz", self.line_freq_hz)
+        fraction("synthetic.alpha_envelope_modulation", self.alpha_envelope_modulation)
+        positive_int("synthetic.drift_component_count", self.drift_component_count)
+        line_frequency = finite_real("synthetic.line_frequency_hz", self.line_freq_hz)
         if self.line_noise_uv > 0 and not 0 < line_frequency < self.sampling_rate / 2:
             raise ValueError("synthetic.line_frequency_hz must be below Nyquist when line noise is enabled")
 

@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from .events import StimulusEvent
-from .identifiers import validate_observable_text
+from .value_validation import validate_observable_text
 
 
 class ChannelRole(str, Enum):
