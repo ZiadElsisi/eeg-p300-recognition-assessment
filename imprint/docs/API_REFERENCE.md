@@ -80,6 +80,7 @@ The package also re-exports `load_config`, `default_config_path` and every setti
 | `SessionSettings` | `[session]` | Experiment design: pictures, repetitions, blocks, timing. |
 | `SyntheticSettings` | `[synthetic]` | Noise amplitudes and bands for synthetic EEG. Channel count, rate and seed come from other sections. |
 | `SyntheticP300Settings` | `[synthetic_p300]` | Simulated P300 latency, width, amplitudes and channel gains. |
+| `SyntheticEyeSettings` | `[synthetic_eye]` | Simulated blinks and sideways eye movements: rate, size, length, timing and the share that reaches each brain channel. The simulator does not use them yet. |
 | `ReproducibilitySettings` | `[reproducibility]` | Default seed and provenance capture flags. |
 | `ImprintConfig` | whole file | All of the above plus reporting settings. Also checks consistency between sections. |
 

@@ -28,6 +28,7 @@ from .settings import (
     ReproducibilitySettings,
     SessionSettings,
     SignalSettings,
+    SyntheticEyeSettings,
     SyntheticSettings,
     SyntheticP300Settings,
 )
@@ -84,7 +85,7 @@ def _build_config(data: object) -> ImprintConfig:
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
         "bootstrap", "blink_check", "countermeasure", "attention_evaluation",
         "additional_deception_checks", "session",
-        "synthetic", "synthetic_p300", "reproducibility", "evaluation", "reporting",
+        "synthetic", "synthetic_p300", "synthetic_eye", "reproducibility", "evaluation", "reporting",
     }
     missing = expected_sections - set(root)
     unknown = set(root) - expected_sections
@@ -313,6 +314,30 @@ def _build_config(data: object) -> ImprintConfig:
         channel_gains=tuple((name, gain) for name, gain in channel_gains_data.items()),
     )
 
+    eye_data = _is_dict(root["synthetic_eye"], "synthetic_eye")
+    _reject_unknown_keys(eye_data, "synthetic_eye", {
+        "blinks_per_minute", "blink_rate_spread", "blink_size_uv", "blink_size_sd_uv",
+        "blink_duration_range_ms", "blink_delay_ms", "blink_delay_sd_ms", "blink_shares",
+        "eye_movement_max_uv", "eye_movement_interval_s", "eye_movement_shares",
+    })
+    blink_shares_data = _is_dict(_required(eye_data, "synthetic_eye", "blink_shares"), "synthetic_eye.blink_shares")
+    movement_shares_data = _is_dict(
+        _required(eye_data, "synthetic_eye", "eye_movement_shares"), "synthetic_eye.eye_movement_shares"
+    )
+    synthetic_eye = SyntheticEyeSettings(
+        blinks_per_minute=_required(eye_data, "synthetic_eye", "blinks_per_minute"),
+        blink_rate_spread=_required(eye_data, "synthetic_eye", "blink_rate_spread"),
+        blink_size_uv=_required(eye_data, "synthetic_eye", "blink_size_uv"),
+        blink_size_sd_uv=_required(eye_data, "synthetic_eye", "blink_size_sd_uv"),
+        blink_duration_range_ms=_as_tuple(_required(eye_data, "synthetic_eye", "blink_duration_range_ms")),
+        blink_delay_ms=_required(eye_data, "synthetic_eye", "blink_delay_ms"),
+        blink_delay_sd_ms=_required(eye_data, "synthetic_eye", "blink_delay_sd_ms"),
+        blink_shares=tuple(blink_shares_data.items()),
+        eye_movement_max_uv=_required(eye_data, "synthetic_eye", "eye_movement_max_uv"),
+        eye_movement_interval_s=_required(eye_data, "synthetic_eye", "eye_movement_interval_s"),
+        eye_movement_shares=tuple(movement_shares_data.items()),
+    )
+
     evaluation_data = _is_dict(root["evaluation"], "evaluation")
     _reject_unknown_keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
     reporting_data = _is_dict(root["reporting"], "reporting")
@@ -332,6 +357,7 @@ def _build_config(data: object) -> ImprintConfig:
         session=session,
         synthetic=synthetic,
         synthetic_p300=synthetic_p300,
+        synthetic_eye=synthetic_eye,
         reproducibility=reproducibility,
         keep_proxy_labels_explicit=_required(evaluation_data, "evaluation", "keep_proxy_labels_explicit"),
         reporting_output_directory=_required(reporting_data, "reporting", "output_directory"),

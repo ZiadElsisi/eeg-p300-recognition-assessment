@@ -168,6 +168,43 @@ class SyntheticP300Settings:
 
 
 @dataclass(frozen=True)
+class SyntheticEyeSettings:
+    """Provisional settings for simulated blinks and sideways eye movements."""
+
+    blinks_per_minute: float
+    blink_rate_spread: float
+    blink_size_uv: float
+    blink_size_sd_uv: float
+    blink_duration_range_ms: tuple[float, float]
+    blink_delay_ms: float
+    blink_delay_sd_ms: float
+    blink_shares: tuple[tuple[str, float], ...]
+    eye_movement_max_uv: float
+    eye_movement_interval_s: float
+    eye_movement_shares: tuple[tuple[str, float], ...]
+
+    def __post_init__(self) -> None:
+        for name in (
+            "blinks_per_minute", "blink_rate_spread", "blink_size_uv", "blink_size_sd_uv",
+            "blink_delay_ms", "blink_delay_sd_ms", "eye_movement_max_uv",
+        ):
+            if finite_real(f"synthetic_eye.{name}", getattr(self, name)) < 0:
+                raise ValueError(f"synthetic_eye.{name} must be non-negative")
+        if finite_real("synthetic_eye.eye_movement_interval_s", self.eye_movement_interval_s) <= 0:
+            raise ValueError("synthetic_eye.eye_movement_interval_s must be positive")
+
+        durations = [finite_real("synthetic_eye.blink_duration_range_ms", value) for value in self.blink_duration_range_ms]
+        if len(durations) != 2 or not 0 < durations[0] <= durations[1]:
+            raise ValueError("synthetic_eye.blink_duration_range_ms must be a positive minimum and a maximum")
+
+        for channel, share in self.blink_shares:
+            fraction(f"synthetic_eye.blink_shares.{channel}", share)
+        for channel, share in self.eye_movement_shares:
+            if abs(finite_real(f"synthetic_eye.eye_movement_shares.{channel}", share)) > 1:
+                raise ValueError(f"synthetic_eye.eye_movement_shares.{channel} must be between -1 and 1")
+
+
+@dataclass(frozen=True)
 class BootstrapSettings:
     iterations: int
     recognition_threshold: float
@@ -431,6 +468,7 @@ class ImprintConfig:
     session: SessionSettings
     synthetic: SyntheticSettings
     synthetic_p300: SyntheticP300Settings
+    synthetic_eye: SyntheticEyeSettings
     reproducibility: ReproducibilitySettings
     keep_proxy_labels_explicit: bool
     reporting_output_directory: str
@@ -453,6 +491,9 @@ class ImprintConfig:
             raise ValueError("synthetic_p300.channel_gains must define each configured brain channel exactly once")
         if gains.get(self.signal.primary_p300_channel, 0.0) <= 0:
             raise ValueError("synthetic_p300 primary P300 channel gain must be positive")
+        for name in ("blink_shares", "eye_movement_shares"):
+            if set(dict(getattr(self.synthetic_eye, name))) != set(self.signal.brain_channels):
+                raise ValueError(f"synthetic_eye.{name} must define each configured brain channel exactly once")
         if not isinstance(self.keep_proxy_labels_explicit, bool):
             raise ValueError("evaluation.keep_proxy_labels_explicit must be a boolean")
         if not self.reporting_output_directory.strip():
@@ -465,6 +506,8 @@ class ImprintConfig:
         """Return the effective configuration, including values derived at load time."""
         result = asdict(self)
         result["synthetic_p300"]["channel_gains"] = dict(self.synthetic_p300.channel_gains)
+        for name in ("blink_shares", "eye_movement_shares"):
+            result["synthetic_eye"][name] = dict(getattr(self.synthetic_eye, name))
         result["session"].update(
             picture_count=self.session.picture_count,
             total_trials=self.session.total_trials,

@@ -24,7 +24,7 @@ class EEGFilter:
     Pass channel_names to filter only selected channels.
     """
 
-    def __init__(
+    def __init__( ## The filter constructor only takes the settings as parameters
         self,
         config: FilteringSettings,
         channel_names: Sequence[str] | None = None,

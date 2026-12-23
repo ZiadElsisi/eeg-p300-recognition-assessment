@@ -8,6 +8,7 @@
 | [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md) | How the eye signal is removed and how blinks affect the decision |
 | [guides/reenabling-checks.md](guides/reenabling-checks.md) | Turning the switched-off checks back on |
 | [progress/PROJECT_PROGRESS.md](progress/PROJECT_PROGRESS.md) | Current status, design rules, limitations and next work |
+| [progress/DEMO_PLAN.md](progress/DEMO_PLAN.md) | The plan for the examiner demo: what is decided and what is still open |
 | [progress/CHANGELOG.md](progress/CHANGELOG.md) | What changed and when, and past test runs |
 | [progress/TASK_AUDIT.md](progress/TASK_AUDIT.md) | Status of the 38 project tasks |
 | [AGENTS.md](../AGENTS.md) | Rules for AI coding agents |

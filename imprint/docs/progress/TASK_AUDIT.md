@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-21
 **Audited revision:** HEAD 463c827 plus current worktree changes, including removal of `data/synthetic/events.py` and migration of its in-repository imports to `imprint.core.events`.
 **Scope:** `imprint/` only. Repository-root legacy workflow is excluded.
-**Method:** Checked task claims against source files, the connections between modules and a full test run on 2026-12-21. Tasks 22–24 were updated on 2026-12-23. Not every function was re-reviewed line by line.
+**Method:** Checked task claims against source files, the connections between modules and a full test run on 2026-12-21. Tasks 08 and 22–24 were updated on 2026-12-23. Not every function was re-reviewed line by line.
 
 ## Executive summary
 
@@ -11,8 +11,8 @@
 |---|---:|
 | DONE | 24 |
 | REGRESSED | 0 |
-| PARTIALLY DONE | 9 |
-| NOT DONE | 5 |
+| PARTIALLY DONE | 10 |
+| NOT DONE | 4 |
 | NOT VERIFIED | 0 |
 | **Total** | **38** |
 
@@ -33,7 +33,7 @@
 | 05 | Implement common source interface | **DONE** | `DataSource.load()` checks that adapters return a `Recording`. Synthetic source implements the contract; default configuration loads in the current worktree. |
 | 06 | Build synthetic signal generator | **DONE** | Background and optional event-locked P300 composition, schedule-derived duration, and cohort orchestration are implemented. The generator tests pass in the current suite. |
 | 07 | Add realistic EEG background and noise | **DONE** | Noise, alpha, line interference, and drift generators are implemented and tested. They remain approximate and lack spatial covariance/topography and a participant physiology model. |
-| 08 | Add blink and eye-artifact simulation | **NOT DONE** | No blink event generator, EOG artifact component, or blink simulation tests exist. |
+| 08 | Add blink and eye-artifact simulation | **PARTIAL** | The `[synthetic_eye]` settings exist and are tested. The simulator does not use them yet, so there is still no blink generator or simulated eye movement. |
 | 09 | Add participant conditions and event labels | **DONE** | Evaluation-only cohort assignment, Probe/Irrelevance/Target events, schedule generation, and condition-to-response-profile mapping are implemented. `StimulusEvent` lives in `imprint.core.events`; the redundant synthetic event shim is removed. Response parameters remain provisional. |
 | 10 | Isolate ground truth | **DONE** | Truth is held in the evaluation cohort; production-facing recordings, events, identifiers, and metadata do not carry condition fields/labels, and condition-coded observable text is rejected. Tests cover metadata, channel/event/source IDs, and synthetic recording outputs. The boundary tests pass. Automated isolation coverage across persisted artifacts belongs to Task 33. |
 | 11 | Make generation reproducible | **DONE** | Named participant-scoped RNG streams exist for background, schedule, and P300; the current suite exercises these paths, plus the `recognition` stream. |

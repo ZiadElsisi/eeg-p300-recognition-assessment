@@ -145,6 +145,37 @@ P3 = 0.50
 P4 = 0.50
 Oz = 0.40
 
+[synthetic_eye]
+# Simulated blinks and sideways eye movements. All values are PROVISIONAL.
+# Sources and reasons: docs/progress/DEMO_PLAN.md, "Eye signal values".
+blinks_per_minute = 12.0               # Average across people; 0 switches blinks off.
+blink_rate_spread = 0.4                # ASSUMPTION: how much the rate differs between people (log-normal SD).
+blink_size_uv = 200.0                  # Average peak in EYE_VERTICAL.
+blink_size_sd_uv = 40.0
+blink_duration_range_ms = [200.0, 400.0]
+blink_delay_ms = 600.0                 # Ordinary blinks start about this long after a picture appears.
+blink_delay_sd_ms = 200.0              # ASSUMPTION.
+eye_movement_max_uv = 30.0             # Largest change in EYE_HORIZONTAL; 0 switches movements off.
+eye_movement_interval_s = 3.0          # ASSUMPTION: average time between two movements.
+
+[synthetic_eye.blink_shares]
+# Share of the EYE_VERTICAL blink that reaches each brain channel.
+Fz = 0.19
+Cz = 0.10
+Pz = 0.05
+P3 = 0.05                              # ASSUMPTION: no published value found for P3, P4 and Oz.
+P4 = 0.05
+Oz = 0.02
+
+[synthetic_eye.eye_movement_shares]
+# Share of the EYE_HORIZONTAL signal. A negative share means the opposite direction.
+Fz = 0.05                              # ASSUMPTION: only Pz and Oz have published values.
+Cz = 0.03
+Pz = 0.01
+P3 = -0.02
+P4 = 0.02
+Oz = 0.0
+
 [reproducibility]
 default_seed = 42                # Existing generator seed; the sole default RNG seed.
 capture_effective_config = true

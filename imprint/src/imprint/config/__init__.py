@@ -18,6 +18,7 @@ from .settings import (
     ReproducibilitySettings,
     SessionSettings,
     SignalSettings,
+    SyntheticEyeSettings,
     SyntheticSettings,
     SyntheticP300Settings,
 )
@@ -51,6 +52,7 @@ __all__ = [
     "ReproducibilitySettings",
     "SessionSettings",
     "SignalSettings",
+    "SyntheticEyeSettings",
     "SyntheticSettings",
     "SyntheticP300Settings",
     "default_config_path",
