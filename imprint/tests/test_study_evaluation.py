@@ -56,37 +56,18 @@ def study_data():
     not_recognise = RecognitionDecision.NOT_RECOGNISE
     inconclusive = RecognitionDecision.INCONCLUSIVE
 
-    cohort = ParticipantCohort(
-        participants=(
-            Participant("P001", knowing),
-            Participant("P002", knowing),
-            Participant("P003", knowing),
-            Participant("P004", knowing),
-            Participant("P005", knowing),
-            Participant("P006", knowing),
+    participants = []
+    for number in range(1, 7):
+        participants.append(Participant(f"P{number:03d}", knowing))
+    for number in range(7, 13):
+        participants.append(Participant(f"P{number:03d}", innocent))
 
-            Participant("P007", innocent),
-            Participant("P008", innocent),
-            Participant("P009", innocent),
-            Participant("P010", innocent),
-            Participant("P011", innocent),
-            Participant("P012", innocent),
-
-            Participant(
-                "P013",
-                ParticipantCondition.COUNTERMEASURES,
-            ),
-            Participant(
-                "P014",
-                ParticipantCondition.INATTENTIVE,
-            ),
-            Participant(
-                "P015",
-                ParticipantCondition.DELIBERATE_PROBE_BLINKERS,
-            ),
-        ),
-        seed=42,
-    )
+    participants.extend([
+        Participant("P013", ParticipantCondition.COUNTERMEASURES),
+        Participant("P014", ParticipantCondition.INATTENTIVE),
+        Participant("P015", ParticipantCondition.DELIBERATE_PROBE_BLINKERS),
+    ])
+    cohort = ParticipantCohort(participants=tuple(participants), seed=42)
 
     results = [
         _make_result("P001", recognise),
@@ -116,15 +97,18 @@ def study_data():
     return results, cohort
 
 
-def test_study_overall_summary(study_data):
+@pytest.fixture
+def study_report(study_data):
+    """Evaluate the five-condition cohort for summary and metric tests."""
     results, cohort = study_data
+    return evaluate_study(results, cohort)
 
-    report = evaluate_study(results, cohort)
 
-    overall = report["overall"]
+def test_study_overall_summary(study_report):
+    overall = study_report["overall"]
 
-    assert report["schema_version"] == 1
-    assert report["cohort_seed"] == 42
+    assert study_report["schema_version"] == 1
+    assert study_report["cohort_seed"] == 42
 
     assert overall["total"] == 15
     assert overall["analysed"] == 14
@@ -138,31 +122,19 @@ def test_study_overall_summary(study_data):
 
     assert overall["investigation_required"] == 1
 
-    assert overall["analysis_coverage"] == pytest.approx(
-        14 / 15
-    )
+    assert overall["analysis_coverage"] == pytest.approx(14 / 15)
 
-    assert overall["conclusive_rate"] == pytest.approx(
-        8 / 15
-    )
+    assert overall["conclusive_rate"] == pytest.approx(8 / 15)
 
-    assert overall["investigation_rate"] == pytest.approx(
-        1 / 14
-    )
+    assert overall["investigation_rate"] == pytest.approx(1 / 14)
 
 
-def test_study_condition_summaries(study_data):
-    results, cohort = study_data
-
-    report = evaluate_study(results, cohort)
-
-    summaries = report["by_condition"]
+def test_study_condition_summaries(study_report):
+    summaries = study_report["by_condition"]
 
     assert len(summaries) == 5
 
-    knowing = summaries[
-        ParticipantCondition.KNOWING.value
-    ]
+    knowing = summaries[ParticipantCondition.KNOWING.value]
 
     assert knowing["total"] == 6
     assert knowing["recognise"] == 2
@@ -171,9 +143,7 @@ def test_study_condition_summaries(study_data):
     assert knowing["unresolved"] == 1
     assert knowing["missing"] == 1
 
-    innocent = summaries[
-        ParticipantCondition.INNOCENT.value
-    ]
+    innocent = summaries[ParticipantCondition.INNOCENT.value]
 
     assert innocent["total"] == 6
     assert innocent["recognise"] == 1
@@ -182,33 +152,23 @@ def test_study_condition_summaries(study_data):
     assert innocent["unresolved"] == 1
     assert innocent["missing"] == 0
 
-    countermeasures = summaries[
-        ParticipantCondition.COUNTERMEASURES.value
-    ]
+    countermeasures = summaries[ParticipantCondition.COUNTERMEASURES.value]
 
     assert countermeasures["total"] == 1
     assert countermeasures["recognise"] == 1
     assert countermeasures["investigation_required"] == 1
 
-    inattentive = summaries[
-        ParticipantCondition.INATTENTIVE.value
-    ]
+    inattentive = summaries[ParticipantCondition.INATTENTIVE.value]
 
     assert inattentive["inconclusive"] == 1
 
-    blinkers = summaries[
-        ParticipantCondition.DELIBERATE_PROBE_BLINKERS.value
-    ]
+    blinkers = summaries[ParticipantCondition.DELIBERATE_PROBE_BLINKERS.value]
 
     assert blinkers["unresolved"] == 1
 
 
-def test_study_confusion_matrix(study_data):
-    results, cohort = study_data
-
-    report = evaluate_study(results, cohort)
-
-    binary = report["binary_evaluation"]
+def test_study_confusion_matrix(study_report):
+    binary = study_report["binary_evaluation"]
 
     assert binary["confusion_matrix"] == {
         "tp": 2,
@@ -225,12 +185,8 @@ def test_study_confusion_matrix(study_data):
     assert binary["missing_participants"] == 1
 
 
-def test_study_binary_metrics(study_data):
-    results, cohort = study_data
-
-    binary = evaluate_study(
-        results, cohort
-    )["binary_evaluation"]
+def test_study_binary_metrics(study_report):
+    binary = study_report["binary_evaluation"]
 
     assert binary["accuracy"] == pytest.approx(5 / 7)
 
@@ -242,37 +198,21 @@ def test_study_binary_metrics(study_data):
 
     assert binary["f1_score"] == pytest.approx(2 / 3)
 
-    assert binary["false_positive_rate"] == pytest.approx(
-        1 / 4
-    )
+    assert binary["false_positive_rate"] == pytest.approx(1 / 4)
 
-    assert binary["false_negative_rate"] == pytest.approx(
-        1 / 3
-    )
+    assert binary["false_negative_rate"] == pytest.approx(1 / 3)
 
-    assert binary["conclusive_coverage"] == pytest.approx(
-        7 / 12
-    )
+    assert binary["conclusive_coverage"] == pytest.approx(7 / 12)
 
-    assert binary["inconclusive_rate"] == pytest.approx(
-        2 / 12
-    )
+    assert binary["inconclusive_rate"] == pytest.approx(2 / 12)
 
-    assert binary["unresolved_rate"] == pytest.approx(
-        2 / 12
-    )
+    assert binary["unresolved_rate"] == pytest.approx(2 / 12)
 
-    assert binary["missing_rate"] == pytest.approx(
-        1 / 12
-    )
+    assert binary["missing_rate"] == pytest.approx(1 / 12)
 
 
-def test_study_confidence_intervals(study_data):
-    results, cohort = study_data
-
-    binary = evaluate_study(
-        results, cohort
-    )["binary_evaluation"]
+def test_study_confidence_intervals(study_report):
+    binary = study_report["binary_evaluation"]
 
     intervals = binary["confidence_intervals_95"]
 
@@ -290,23 +230,15 @@ def test_study_confidence_intervals(study_data):
         assert interval["lower"] <= binary[metric]
         assert binary[metric] <= interval["upper"]
 
-    assert intervals["accuracy"]["lower"] == pytest.approx(
-        0.3589344518
-    )
+    assert intervals["accuracy"]["lower"] == pytest.approx(0.3589344518)
 
-    assert intervals["accuracy"]["upper"] == pytest.approx(
-        0.9177810759
-    )
+    assert intervals["accuracy"]["upper"] == pytest.approx(0.9177810759)
 
 
-def test_study_participant_outcomes(study_data):
-    results, cohort = study_data
-
-    report = evaluate_study(results, cohort)
-
+def test_study_participant_outcomes(study_report):
     outcomes = {
         item["participant_id"]: item
-        for item in report["participant_outcomes"]
+        for item in study_report["participant_outcomes"]
     }
 
     assert len(outcomes) == 15
@@ -455,9 +387,7 @@ def test_study_without_binary_conditions():
     assert binary["accuracy"] is None
     assert binary["conclusive_coverage"] is None
 
-    knowing = report["by_condition"][
-        ParticipantCondition.KNOWING.value
-    ]
+    knowing = report["by_condition"][ParticipantCondition.KNOWING.value]
 
     assert knowing["total"] == 0
     assert knowing["recognise_rate"] is None
@@ -506,13 +436,9 @@ def test_study_with_perfect_classification():
     assert binary["conclusive_coverage"] == 1.0
 
 
-def test_study_report_is_json_serializable(study_data):
-    results, cohort = study_data
-
-    report = evaluate_study(results, cohort)
-
+def test_study_report_is_json_serializable(study_report):
     restored = json.loads(
-        json.dumps(report, allow_nan=False)
+        json.dumps(study_report, allow_nan=False)
     )
 
-    assert restored == report
+    assert restored == study_report
