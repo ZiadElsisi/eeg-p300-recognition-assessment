@@ -111,10 +111,14 @@ The data contracts everything else shares.
 
 ### `core/randomness.py`
 
+Random numbers for both the simulated signal and the analysis. Only the condition assignment in `evaluation/ground_truth.py` makes its own.
+
 | API | What it does |
 |---|---|
 | `validate_seed(seed) -> int` | Requires a non-negative integer. |
 | `participant_rng(root_seed, participant_id, stream) -> Generator` | Reproducible generator for a named analysis step and participant. The analysis pipeline uses it. |
+| `participant_key(participant_id)` | Stable hash of the ID. |
+| `RNGPlan(root_seed, participant_id=None)` | Named streams for synthetic data: `generator(stream)` creates one; `provenance()` describes all of them. |
 
 ### `core/recording.py`
 
@@ -330,13 +334,6 @@ Internal: `_sample_count`.
 |---|---|
 | `generate_event_schedule(cfg, participant_id, n_probe=None, n_irrelevance=None, n_target=None, first_event_onset_s=None, inter_event_interval_s=None, trials_per_block=None, seed=None) -> list[StimulusEvent]` | Shuffled trial list. With an `ImprintConfig` and no counts it uses the session design and random 2–3 s intervals; otherwise all three counts are required and intervals are fixed. Intervals run from one onset to the next. Repeats of the same picture share a `stimulus_id`. |
 | `required_recording_duration_s(events, config, *, include_p300=False) -> float` | Recording length needed after the last event: the longest of the picture duration, the analysis epoch and, if included, the P300 response. |
-
-### `randomness.py`
-
-| API | What it does |
-|---|---|
-| `participant_key(participant_id)` | Stable hash of the ID. |
-| `RNGPlan(root_seed, participant_id=None)` | Named streams for synthetic data: `generator(stream)` creates one; `provenance()` describes all of them. |
 
 ---
 

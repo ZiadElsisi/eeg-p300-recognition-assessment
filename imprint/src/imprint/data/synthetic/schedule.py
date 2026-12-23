@@ -14,8 +14,8 @@ import numpy as np
 from ...config import load_config
 from ...config.settings import ImprintConfig, SyntheticSettings
 from ...core.events import EventLabel, StimulusEvent
+from ...core.randomness import RNGPlan, validate_seed
 from ...core.value_validation import validate_observable_text
-from .randomness import RNGPlan, validate_seed
 from .p300_generation import response_support_duration_s
 
 
