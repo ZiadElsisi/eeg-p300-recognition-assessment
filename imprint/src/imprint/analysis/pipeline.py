@@ -26,9 +26,7 @@ from .recognition import (
 from .results import (
     BootstrapResult,
     CheckResult,
-    CheckStatus,
     ParticipantAnalysisResult,
-    RecognitionDecision,
     RecognitionResult,
 )
 
@@ -159,6 +157,8 @@ class ParticipantAnalysisPipeline:
         *,
         blink_check: CheckResult,
         participant_id: str,
+        inconclusive_required: bool = False,
+        require_complete_groups: bool = False,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
@@ -170,6 +170,8 @@ class ParticipantAnalysisPipeline:
             irrelevant_dict=irrelevant_dict,
             target_amplitude=target_amplitudes,
             recording_quality=recording_quality,
+            inconclusive_required=inconclusive_required,
+            require_complete_groups=require_complete_groups,
             blink_check=blink_check,
             config=self.config,
             rng=rng,
@@ -203,113 +205,74 @@ class ParticipantAnalysisPipeline:
                 )
 
     def analyze(
-        self,
-        recording: Recording,
-        *,
-        participant_id: str,
-        recording_quality: bool,
-        calibration_recording: Recording | None = None,
+            self,
+            recording: Recording,
+            *,
+            participant_id: str,
+            recording_quality: bool,
+            calibration_recording: Recording | None = None,
     ) -> ParticipantAnalysisResult:
         """Analyze one participant's recording.
 
-        With a calibration recording from the same session, the eye signal is
-        removed from the brain channels first.
+        With a calibration recording from the same session, the eye
+        signal is removed from the brain channels before processing.
         """
 
+        # Validate participant identity and recording quality input
         self._validate_participant(recording, participant_id)
 
         if not isinstance(recording_quality, bool):
             raise TypeError("recording_quality must be a boolean")
 
-        # Blinks are checked on the original recording.
+        # Check blinks on the original recording
         blink_check = check_blinks(recording, self.config)
+
+        # Apply EOG regression when calibration is available
         if calibration_recording is not None:
             recording = remove_eye_signal(
-                recording, calibration_recording, self.config.eog_regression
+                recording,
+                calibration_recording,
+                self.config.eog_regression,
             )
 
-        # Preprocess EEG and retain artifact rejection records.
+        # Preprocess EEG and reject artifacts
         rejection = self.preprocess(recording)
 
-        measurements = self._measure_accepted_epochs(rejection.accepted)
+        # Measure P300 using accepted epochs
+        measurements = self._measure_accepted_epochs(
+            rejection.accepted
+        )
 
-        # Group valid P300 amplitudes.
+        # Group P300 amplitudes
         probe, target, irrelevant, irrelevant_dict = (
             self.prepare_amplitudes(measurements)
         )
 
-        quality_passed = (
-            recording_quality
-            and not rejection.inconclusive_required
+        # Run recognition and all required checks
+        recognition = self.run_recognition(
+            probe_amplitudes=probe,
+            irrelevant_amplitudes=irrelevant,
+            irrelevant_dict=irrelevant_dict,
+            target_amplitudes=target,
+            recording_quality=recording_quality,
+            inconclusive_required=rejection.inconclusive_required,
+            require_complete_groups=True,
+            blink_check=blink_check,
+            participant_id=participant_id,
         )
 
-        # Protect the current recognition API from missing groups.
-        missing_data = []
+        # Keep the original quality flag if the blink check
+        # stops recognition before the quality check runs
+        quality_check = recognition.checks_dict.get(
+            "recording_quality_check"
+        )
 
-        if not probe:
-            missing_data.append("No valid probe amplitudes.")
-
-        if not target:
-            missing_data.append("No valid target amplitudes.")
-
-        if not irrelevant:
-            missing_data.append("No valid irrelevant amplitudes.")
-
-        if len(irrelevant_dict) < 2:
-            missing_data.append(
-                "Fewer than two irrelevant stimulus groups."
-            )
-
-        if rejection.inconclusive_required or missing_data:
-            checks = {
-                "blink_check": blink_check,
-                "recording_quality_check": CheckResult(
-                    passed=quality_passed,
-                    measured_value=None,
-                    threshold=None,
-                    reason=(
-                        "All epochs rejected."
-                        if rejection.inconclusive_required
-                        else f"Recording quality: {quality_passed}"
-                    ),
-                )
-            }
-
-            if missing_data:
-                checks["p300_data_check"] = CheckResult(
-                    passed=False,
-                    measured_value=None,
-                    threshold=None,
-                    reason=" ".join(missing_data),
-                )
-
-            # As in the recognition decision, unchecked blinks mean no decision,
-            # unless the whole recording was rejected.
-            blinks_unchecked = blink_check.status is CheckStatus.INSUFFICIENT_DATA
-            recognition = RecognitionResult(
-                result=(
-                    None
-                    if blinks_unchecked and not rejection.inconclusive_required
-                    else RecognitionDecision.INCONCLUSIVE
-                ),
-                checks_dict=checks,
-                investigation_required=False,
-                recognition_rate=None,
-                total_rounds=None,
-                threshold=None,
-            )
-
+        if quality_check is not None:
+            quality_passed = quality_check.passed
         else:
-            recognition = self.run_recognition(
-                probe_amplitudes=probe,
-                irrelevant_amplitudes=irrelevant,
-                irrelevant_dict=irrelevant_dict,
-                target_amplitudes=target,
-                recording_quality=quality_passed,
-                blink_check=blink_check,
-                participant_id=participant_id,
-            )
+            quality_passed = recording_quality
 
+        # Collect participant analysis results
         return ParticipantAnalysisResult(
             participant_id=participant_id,
             p300_measurements=measurements,
