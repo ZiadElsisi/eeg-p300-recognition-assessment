@@ -49,7 +49,7 @@ recognition_threshold = 0.90
 minimum_probe_epochs = 10
 comparison_groups = ["Probe", "Irrelevance"]
 equalize_samples = true            # equalize Probe/Irrelevance counts each iteration
-resampling_method = "without_replacement" # Default; supported: with_replacement or without_replacement.
+resampling_method = "with_replacement" # Default; supported: with_replacement or without_replacement.
 # UNSPECIFIED: reporting confidence interval.
 [attention_evaluation]
 attention_threshold = 0.8
@@ -121,7 +121,7 @@ alpha_uv = 10.0
 alpha_band_hz = [8.0, 12.0]
 line_noise_uv = 5.0
 line_freq_hz = 50.0
-drift_uv = 30.0
+drift_uv = 21.0                  # Gives about 9.6 uV single-trial SD at Pz, close to real P300 data (Zhang & Luck, 2023, Fig. 4c).
 drift_band_hz = [0.05, 0.5]
 alpha_envelope_frequency_range_hz = [0.1, 0.3] # PROVISIONAL existing component implementation.
 alpha_channel_gain_range = [0.5, 1.5]         # PROVISIONAL existing implementation.
@@ -139,7 +139,7 @@ recognized_amplitude_uv = 8.0
 baseline_amplitude_uv = 2.0
 target_amplitude_uv = 8.0
 selected_irrelevance_amplitude_uv = 8.0
-selected_irrelevance_count = 1
+selected_irrelevance_count = 1          # Irrelevance pictures; every trial of a selected picture is raised.
 reduced_attention_amplitude_scale = 0.2
 trial_amplitude_sd_uv = 0.5
 trial_latency_sd_ms = 0.0             # No latency jitter until scientifically justified.

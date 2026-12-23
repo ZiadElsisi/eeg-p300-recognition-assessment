@@ -1,5 +1,8 @@
 
-"""Generate reproducible stimulus event schedules."""
+"""This file plans the session: which picture appears, and when.
+ It creates only the list of events, not the signal. Each event is a StimulusEvent that describes one shown picture.
+ The list is then given to SyntheticDataSource, so the P300 can be added at the right moments.
+ The participant's type is never included in the events."""
 
 from __future__ import annotations
 
@@ -34,10 +37,16 @@ def required_recording_duration_s(
         raise ValueError("at least one scheduled event is required")
     if any(not isinstance(event, StimulusEvent) for event in events):
         raise TypeError("events must contain StimulusEvent values")
-    last_onset = max(
-        max(float(event.onset_time_s), event.sample_index / float(config.signal.sampling_rate))
-        for event in events
-    )
+
+    sampling_rate = float(config.signal.sampling_rate)
+    last_onset = 0.0
+
+    for event in events:
+        time_from_sample = event.sample_index / sampling_rate
+        event_time = max(float(event.onset_time_s), time_from_sample)
+
+        if event_time > last_onset:
+            last_onset = event_time
     picture_margin_s = config.session.picture_duration_ms / 1000.0
     # Keep the final scheduled event fully available to the current analysis
     # epoch as well as to the stimulus display and optional synthetic ERP.

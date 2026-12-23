@@ -1,4 +1,6 @@
-"""Orchestration: deterministic base recording + component composition."""
+"""This file builds the synthetic signal.
+ It takes the background parts from components.py and the brain's response from p300_generation.py,
+  and adds them together into one NumPy array. This file returns only the signal. The participant's type is never included in it."""
 
 from __future__ import annotations
 
@@ -20,14 +22,16 @@ from ...core.events import StimulusEvent
 from ...core.recording import ChannelInfo
 from .p300_generation import P300ResponseProfile, generate_p300_component
 from .randomness import RNGPlan
+"""
+This is a type alias.
 
-# This is a type alias.
-#
-# It means that a function accepting ConfigInput can receive either:
-# 1. A complete ImprintConfig object
-# 2. A SyntheticSettings object by itself.
-#
-# Because sometimes we want to generate only synthetic background signals, without needing the entire experiment configuration.
+It means that a function accepting ConfigInput can receive either:
+1. A complete ImprintConfig object
+2. A SyntheticSettings object by itself.
+
+Because sometimes we want to generate only synthetic background signals, without needing the entire experiment configuration.
+"""
+
 ConfigInput = SyntheticSettings | ImprintConfig
 
 
@@ -45,7 +49,7 @@ def generate_base_recording(cfg: ConfigInput, *, n_samples: int | None = None) -
     """Return zero-valued continuous data: (channels, samples), float64, volts."""
     cfg = _synthetic_settings(cfg)
     cfg.validate()
-    sample_count = cfg.n_samples if n_samples is None else n_samples ## n_samples if we need fxed Number of samples
+    sample_count = cfg.n_samples if n_samples is None else n_samples ## n_samples if we need fixed Number of samples
     if isinstance(sample_count, bool) or not isinstance(sample_count, int) or sample_count < 1:
         raise ValueError("n_samples must be a positive integer")
     return np.zeros((cfg.n_channels, sample_count), dtype=np.float64)
@@ -53,8 +57,8 @@ def generate_base_recording(cfg: ConfigInput, *, n_samples: int | None = None) -
 
 def generate_components(
     cfg: ConfigInput, *, seed: int | None = None, participant_id: str | None = None,
-    n_samples: int | None = None,
-) -> dict[str, np.ndarray]:
+    n_samples: int | None = None,) -> dict[str, np.ndarray]:
+
     """Return each signal component separately, in volts."""
     cfg = _synthetic_settings(cfg)
     cfg.validate()
@@ -99,10 +103,9 @@ def generate_recording_data(
             raise ValueError("duration_s must be a positive finite number")
 
         n_samples = math.ceil(float(duration_s) * sampling_rate)
-    data = generate_base_recording(synthetic_cfg, n_samples=n_samples)
-    for comp in generate_components(
-        synthetic_cfg, seed=seed, participant_id=participant_id, n_samples=n_samples
-    ).values():
+    data = generate_base_recording(synthetic_cfg, n_samples=n_samples) ## Create The base Recording Data
+
+    for comp in generate_components(synthetic_cfg, seed=seed, participant_id=participant_id, n_samples=n_samples).values(): # Loop on different Generated Components and add them
         if comp.shape != data.shape:
             raise ValueError(f"component shape {comp.shape} does not match recording shape {data.shape}")
         data += comp

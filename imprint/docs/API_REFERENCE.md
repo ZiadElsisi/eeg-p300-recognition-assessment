@@ -72,7 +72,7 @@ The package also re-exports `load_config`, `default_config_path` and every setti
 | `EpochSettings` | `[epoching]` | Epoch and baseline bounds in seconds. The baseline must lie inside the epoch. |
 | `ArtifactRejectionSettings` | `[artifact_rejection]` | Peak-to-peak threshold (µV), brain-channels-only flag, whether a fully rejected recording is inconclusive. |
 | `P300Settings` | `[p300]` | Channel and window (ms). Only `mean_amplitude` is supported. |
-| `BootstrapSettings` | `[bootstrap]` | Iterations, recognition threshold, minimum Probe epochs, `with_replacement` or `without_replacement`. |
+| `BootstrapSettings` | `[bootstrap]` | Iterations, recognition threshold, minimum Probe epochs, `with_replacement` (default) or `without_replacement`. |
 | `BlinkCorrectionSettings` | `[blink_correction]` | Regression method, Fisher test settings, blink detector channel, threshold and window. |
 | `CountermeasureSettings` | `[countermeasure]` | Irrelevance comparison threshold and the reaction-time difference rule (50 ms, minimum trials). |
 | `AttentionEvaluationSettings` | `[attention_evaluation]` | Attention threshold (0–1). |
@@ -302,7 +302,7 @@ Generates reproducible fake EEG for testing. Amplitudes are provisional model se
 
 | API | What it does |
 |---|---|
-| `SyntheticDataSource(config=None, *, events=(), participant_id=None, recording_id=None, seed=None, p300_profile=None)` | A `DataSource` producing one synthetic `Recording`. |
+| `SyntheticDataSource(config=None, *, events=(), participant_id=None, recording_id=None, seed=None, p300_profile=None)` | A `DataSource` producing one synthetic `Recording`. A `p300_profile` without `events` raises `ValueError`. |
 | `.load() -> Recording` | Six brain and two eye channels of background noise, plus P300 responses if a profile is given. Metadata records the seed, random streams and effective config. Without `eye_channels` configured, the eye channels are named `EYE_HORIZONTAL` and `EYE_VERTICAL`. |
 
 Internal: `_channel_metadata`, `_load`.
@@ -334,8 +334,8 @@ Internal: `_sample_count`.
 
 | API | What it does |
 |---|---|
-| `P300ResponseProfile(probe_amplitude_uv, irrelevance_amplitude_uv, target_amplitude_uv, selected_irrelevance_count=0, selected_irrelevance_amplitude_uv=None)` | Amplitudes per stimulus type. Carries no condition label. `to_dict()` serialises it. |
-| `generate_p300_component(*, n_samples, sampling_rate_hz, channels, events, primary_channel, settings, profile, rng) -> ndarray` | Adds a Gaussian pulse after each event to every brain channel, scaled by channel gain. Some Irrelevance trials can be chosen at random to get a higher amplitude. |
+| `P300ResponseProfile(probe_amplitude_uv, irrelevance_amplitude_uv, target_amplitude_uv, selected_irrelevance_count=0, selected_irrelevance_amplitude_uv=None)` | Amplitudes per stimulus type, as plain Python numbers; negative or NumPy `float32` values raise `ValueError`. A `selected_irrelevance_count` above 0 needs `selected_irrelevance_amplitude_uv`. Carries no condition label. `to_dict()` serialises it. |
+| `generate_p300_component(*, n_samples, sampling_rate_hz, channels, events, primary_channel, settings, profile, rng) -> ndarray` | Adds a Gaussian pulse after each event to every brain channel, scaled by channel gain. `selected_irrelevance_count` Irrelevance pictures can be chosen at random; every trial of a chosen picture gets the higher amplitude. Asking for more pictures than the schedule has raises `ValueError`. |
 | `response_support_duration_s(settings) -> float` | How long after onset a response can last: four pulse widths after the peak, plus latency variation, which is limited to three standard deviations. |
 
 ### `schedule.py`
@@ -419,7 +419,7 @@ The only place that knows the true condition of a simulated participant. The ana
 
 | API | What it does |
 |---|---|
-| `response_profile_for_condition(condition, settings) -> P300ResponseProfile` | Turns a condition into amplitudes. Innocent: Probe equals Irrelevance. Countermeasures: some Irrelevance trials raised. Inattentive: everything scaled down. Knowing and blinkers: larger Probe. |
+| `response_profile_for_condition(condition, settings) -> P300ResponseProfile` | Turns a condition into amplitudes. Innocent: Probe equals Irrelevance. Countermeasures: every trial of the selected Irrelevance pictures raised (one picture by default). Inattentive: everything scaled down. Knowing and blinkers: larger Probe. |
 | `generate_recordings_for_cohort(config, cohort, events_by_participant=None, *, seed=None) -> dict[str, Recording]` | One recording per participant, carrying no condition labels, creating schedules if none are given. |
 
 ### `study.py`
