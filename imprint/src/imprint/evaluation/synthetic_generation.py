@@ -1,4 +1,4 @@
-"""Evaluation-only orchestration for condition-conditioned synthetic studies.
+""" orchestration for condition-conditioned synthetic studies.
 
 Ground truth is consulted here to select a numeric response profile. Neither
 the profile nor the condition is stored as a label on the returned Recording.
@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from ..config.settings import ImprintConfig, SyntheticP300Settings
+from ..config.settings import ImprintConfig, SyntheticEyeSettings, SyntheticP300Settings
 from ..core.events import StimulusEvent
+from ..core.randomness import validate_seed
 from ..core.recording import Recording
 from ..data.synthetic.p300_generation import P300ResponseProfile
-from ..data.synthetic.randomness import validate_seed
 from ..data.synthetic.schedule import generate_event_schedule
 from ..data.synthetic.source import SyntheticDataSource
 from .ground_truth import ParticipantCohort, ParticipantCondition
@@ -24,8 +24,8 @@ def response_profile_for_condition(
     """Map evaluation truth to a numeric, label-free P300 response profile.
 
     The amplitudes are provisional model controls, not established participant
-    physiology. Countermeasures are represented by elevating a configured
-    number of Irrelevance trials to the Probe-like level; this is an explicit
+    physiology. Countermeasures are represented by elevating every trial of a
+    configured number of Irrelevance pictures to the Probe-like level; this is an explicit
     simplified scenario, not a detailed behavioral countermeasure model.
     """
     if not isinstance(condition, ParticipantCondition):
@@ -62,6 +62,13 @@ def response_profile_for_condition(
         selected_irrelevance_count=selected_count,
         selected_irrelevance_amplitude_uv=selected_amplitude,
     )
+
+
+def extra_probe_blink_chance(condition: ParticipantCondition, settings: SyntheticEyeSettings) -> float:
+    """Return the chance of an extra blink after each Probe picture; 0 unless they blink on purpose."""
+    if condition is ParticipantCondition.DELIBERATE_PROBE_BLINKERS:
+        return settings.deliberate_blink_chance
+    return 0.0
 
 
 def generate_recordings_for_cohort(
@@ -112,6 +119,7 @@ def generate_recordings_for_cohort(
             events=events,
             seed=actual_seed,
             p300_profile=profile,
+            extra_probe_blink_chance=extra_probe_blink_chance(participant.condition, config.synthetic_eye),
         ).load()
         if recording.events != events:
             raise RuntimeError("generated Recording did not preserve its complete stimulus schedule")
@@ -119,4 +127,4 @@ def generate_recordings_for_cohort(
     return recordings
 
 
-__all__ = ["generate_recordings_for_cohort", "response_profile_for_condition"]
+__all__ = ["extra_probe_blink_chance", "generate_recordings_for_cohort", "response_profile_for_condition"]

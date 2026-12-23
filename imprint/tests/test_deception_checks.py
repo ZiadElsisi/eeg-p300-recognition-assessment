@@ -18,6 +18,10 @@ from imprint.analysis.recognition import (
 from imprint.config import load_config
 from imprint.core import EventLabel
 
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
+)
+
 
 def _config(*, threshold=0.99, iterations=None):
     overrides = {"additional_deception_checks": {"deception_checks_threshold": threshold}}
@@ -150,7 +154,7 @@ def test_bootstrap_sampling_is_balanced_and_repeatable_for_same_rng_seed(monkeyp
         seed=12,
     )
     assert direct.sample_count_per_group == 2
-    assert direct.resampling_method == "without_replacement"
+    assert direct.resampling_method == "with_replacement"
 
 
 @pytest.mark.parametrize(
@@ -176,6 +180,23 @@ def test_empty_or_insufficient_groups_fail_without_bootstrapping(monkeypatch, gr
     assert result.status is CheckStatus.INSUFFICIENT_DATA
     assert result.measured_value is None
     assert result.threshold == pytest.approx(0.99)
+    assert result.reason
+
+
+@pytest.mark.parametrize("groups", [None, [], {"": [1.0], "item-b": [2.0]}])
+def test_invalid_group_container_or_item_id_returns_insufficient_data(monkeypatch, groups):
+    monkeypatch.setattr(
+        "imprint.analysis.recognition.bootstrap",
+        lambda *args, **kwargs: pytest.fail("invalid group input must not be bootstrapped"),
+    )
+
+    result = evaluate_irrelevant_vs_irrelevant(
+        groups, config=_config(), rng=np.random.default_rng(18), seed=18
+    )
+
+    assert result.passed is False
+    assert result.status is CheckStatus.INSUFFICIENT_DATA
+    assert result.measured_value is None
     assert result.reason
 
 
@@ -247,6 +268,7 @@ def test_irrelevance_check_is_reported_separately_from_main_recognition_rate():
         target_amplitude=[100e-6] * 10,
         recording_quality=True,
         config=_config(),
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(16),
         seed=16,
     )
@@ -268,6 +290,7 @@ def test_insufficient_irrelevance_data_is_reported_without_detection_flag():
         target_amplitude=[100e-6] * 10,
         recording_quality=True,
         config=_config(),
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(17),
         seed=17,
     )

@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 import re
 
-from imprint.analysis.reaction_time import ReactionTimeEvent, ReactionTimeEventKind
+from imprint.core.events import ReactionTimeEvent, ReactionTimeEventKind
 from imprint.core.value_validation import validate_observable_text
 
 

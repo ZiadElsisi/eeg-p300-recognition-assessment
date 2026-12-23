@@ -49,7 +49,7 @@ recognition_threshold = 0.90
 minimum_probe_epochs = 10
 comparison_groups = ["Probe", "Irrelevance"]
 equalize_samples = true            # equalize Probe/Irrelevance counts each iteration
-resampling_method = "without_replacement" # Default; supported: with_replacement or without_replacement.
+resampling_method = "with_replacement" # Default; supported: with_replacement or without_replacement.
 # UNSPECIFIED: reporting confidence interval.
 [attention_evaluation]
 attention_threshold = 0.8
@@ -64,25 +64,23 @@ reaction_time_anomaly_minimum_valid_trials = 3
 # PROVISIONAL development policy; protocol must decide whether errors count.
 # `include_all` retains correct, incorrect, and unknown-correctness responses.
 reaction_time_anomaly_response_policy = "include_all"
-[blink_correction]
-method = "regression"
-use_eye_channels = true
-compare_probe_irrelevance = true
-blink_ratio_difference_threshold = 0.10
-require_significant_fisher_test = true
-remove_category_average_response = true
-  # UNSPECIFIED: significance_level and alternative for Fisher's exact test.
-  # Configure fisher_significance_level and fisher_test_alternative only from
-  # an authoritative scientific protocol; no alpha or direction is assumed.
-# PRELIMINARY: set eog_blink_channel_names to a measured EOG channel, or an
-# ordered [positive, negative] channel pair for a bipolar derivation, once the
-# Imprint acquisition montage is confirmed. No channel identity is assumed.
-# PRELIMINARY experimental detector settings. The 100 uV cutoff is a starting
-# value only; participant-specific ERP CORE settings are not copied here and
-# the local ERP CORE data do not include reference blink flags.
-eog_blink_peak_to_peak_threshold_uv = 100.0
-eog_blink_window_duration_ms = 100.0
-eog_blink_window_step_ms = 25.0
+
+[blink_check]
+# All PROVISIONAL, not approved by the protocol owner.
+channels = ["EYE_VERTICAL"]        # One eye channel, or two for first minus second.
+blink_threshold_uv = 100.0         # A larger change within one window counts as a blink.
+time_after_picture_ms = 1000.0     # Look for blinks this long after a picture appears; most come about 600 ms after it.
+window_ms = 100.0
+window_step_ms = 25.0
+minimum_trials = 10                # Usable Probe and Irrelevance pictures, each.
+share_difference_threshold = 0.10  # Probe blink share minus Irrelevance blink share.
+significance_level = 0.05          # Fisher's exact test.
+
+[eog_regression]
+# PROVISIONAL. Learn from the slow part of the calibration, where blinks are strong.
+# Faster brain waves, such as alpha (8-13 Hz), can be mistaken for eye signal.
+learn_low_hz = 0.5
+learn_high_hz = 6.0
 
 [countermeasure]
 irrelevance_comparison_threshold = 0.99
@@ -121,7 +119,7 @@ alpha_uv = 10.0
 alpha_band_hz = [8.0, 12.0]
 line_noise_uv = 5.0
 line_freq_hz = 50.0
-drift_uv = 30.0
+drift_uv = 21.0                  # Gives about 9.6 uV single-trial SD at Pz, close to real P300 data (Zhang & Luck, 2023, Fig. 4c).
 drift_band_hz = [0.05, 0.5]
 alpha_envelope_frequency_range_hz = [0.1, 0.3] # PROVISIONAL existing component implementation.
 alpha_channel_gain_range = [0.5, 1.5]         # PROVISIONAL existing implementation.
@@ -139,7 +137,7 @@ recognized_amplitude_uv = 8.0
 baseline_amplitude_uv = 2.0
 target_amplitude_uv = 8.0
 selected_irrelevance_amplitude_uv = 8.0
-selected_irrelevance_count = 1
+selected_irrelevance_count = 1          # Irrelevance pictures; every trial of a selected picture is raised.
 reduced_attention_amplitude_scale = 0.2
 trial_amplitude_sd_uv = 0.5
 trial_latency_sd_ms = 0.0             # No latency jitter until scientifically justified.
@@ -153,6 +151,43 @@ Pz = 1.00
 P3 = 0.50
 P4 = 0.50
 Oz = 0.40
+
+[synthetic_eye]
+# Simulated blinks and sideways eye movements. All values are PROVISIONAL.
+# Sources and reasons: docs/progress/DEMO_PLAN.md, "Eye signal values".
+blinks_per_minute = 12.0               # Average across people; 0 switches blinks off.
+blink_rate_spread = 0.4                # ASSUMPTION: how much the rate differs between people (log-normal SD).
+blink_size_uv = 200.0                  # Average peak in EYE_VERTICAL.
+blink_size_sd_uv = 40.0
+blink_duration_range_ms = [200.0, 400.0]
+blink_delay_ms = 600.0                 # Ordinary blinks start about this long after a picture appears.
+blink_delay_sd_ms = 200.0              # ASSUMPTION.
+deliberate_blink_chance = 0.60         # ASSUMPTION: deliberate blinkers also blink on this share of Probe pictures.
+deliberate_blink_delay_range_ms = [300.0, 600.0] # When those blinks start: during the P300.
+eye_movement_max_uv = 30.0             # Largest change in EYE_HORIZONTAL; 0 switches movements off.
+eye_movement_interval_s = 3.0          # ASSUMPTION: average time between two movements.
+calibration_duration_s = 60.0          # First half: repeated blinks. Second half: looking from side to side.
+calibration_blink_interval_s = 2.0     # ASSUMPTION: one blink every 2 s.
+calibration_look_interval_s = 1.0      # ASSUMPTION: change side every 1 s.
+calibration_look_uv = 180.0            # ASSUMPTION: change in EYE_HORIZONTAL from one side to the other.
+
+[synthetic_eye.blink_shares]
+# Share of the EYE_VERTICAL blink that reaches each brain channel.
+Fz = 0.19
+Cz = 0.10
+Pz = 0.05
+P3 = 0.05                              # ASSUMPTION: no published value found for P3, P4 and Oz.
+P4 = 0.05
+Oz = 0.02
+
+[synthetic_eye.eye_movement_shares]
+# Share of the EYE_HORIZONTAL signal. A negative share means the opposite direction.
+Fz = 0.05                              # ASSUMPTION: only Pz and Oz have published values.
+Cz = 0.03
+Pz = 0.01
+P3 = -0.02
+P4 = 0.02
+Oz = 0.0
 
 [reproducibility]
 default_seed = 42                # Existing generator seed; the sole default RNG seed.

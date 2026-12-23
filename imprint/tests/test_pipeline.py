@@ -13,58 +13,24 @@ from imprint.core.recording import (
     ChannelRole,
 )
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
-from imprint.data.synthetic.randomness import participant_rng
+from imprint.core.randomness import participant_rng
 from imprint.analysis.bootstrap import evaluate_bootstrap
-from imprint.analysis.results import RecognitionDecision
-from imprint.analysis.results import ParticipantAnalysisResult
+from imprint.analysis.results import (
+    CheckResult,
+    CheckStatus,
+    ParticipantAnalysisResult,
+    RecognitionDecision,
+)
 from imprint.analysis.p300 import (
     P300Measurement,
     P300MeasurementSet,
     P300Exclusion,
 )
-from imprint.analysis.blink import (
-    BlinkRatioResult,
-    CategoryBlinkRatio,
-)
-
-from imprint.analysis.blink_countermeasure import (
-    BlinkCountermeasureStatus,
-)
 from dataclasses import replace
 
-
-def _make_blink_ratio_result(
-    probe_count=10,
-    irrelevant_count=20,
-    target_count=10,
-):
-    """Build a synthetic no-blink summary for recognition unit tests."""
-    categories = tuple(
-        CategoryBlinkRatio(
-            category=label,
-            blink_positive_epochs=0,
-            blink_negative_epochs=count,
-            unusable_epochs=0,
-            eligible_epochs=count,
-            blink_proportion=0.0 if count else None,
-        )
-        for label, count in (
-            (EventLabel.PROBE, probe_count),
-            (EventLabel.IRRELEVANCE, irrelevant_count),
-            (EventLabel.TARGET, target_count),
-        )
-    )
-
-    difference = 0.0 if probe_count and irrelevant_count else None
-
-    return BlinkRatioResult(
-        event_results=(),
-        categories=categories,
-        probe_minus_irrelevance_difference=difference,
-        absolute_probe_irrelevance_difference=difference,
-        threshold_uv=100.0,
-        ratio_difference_threshold=0.10,
-    )
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
+)
 
 
 def test_pipeline_measures_synthetic_recording():
@@ -245,13 +211,13 @@ def test_recognition_positive():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
     assert result.result == RecognitionDecision.RECOGNISE
     assert result.recognition_rate == 1.0
     assert result.investigation_required is False
-    assert result.blink_countermeasure_result is None
 
 
 def test_recognition_negative():
@@ -266,6 +232,7 @@ def test_recognition_negative():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -286,6 +253,7 @@ def test_recognition_inconclusive_failed_attention():
         },
         target_amplitudes=[1e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -306,6 +274,7 @@ def test_recognition_inconclusive_poor_recording_quality():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=False,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -326,6 +295,7 @@ def test_recognition_inconclusive_insufficient_probes():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -348,6 +318,7 @@ def test_participant_analysis_result():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -381,6 +352,7 @@ def test_participant_result_rejects_mixed_participants():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -427,6 +399,7 @@ def test_participant_result_rejects_mixed_exclusions():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -682,6 +655,7 @@ def test_recognition_is_reproducible_per_participant():
         irrelevant_dict,
         target,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -691,6 +665,7 @@ def test_recognition_is_reproducible_per_participant():
         irrelevant_dict,
         target,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P002",
     )
 
@@ -700,106 +675,13 @@ def test_recognition_is_reproducible_per_participant():
         irrelevant_dict,
         target,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
     assert first == second
 
-@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
-@pytest.mark.parametrize(
-    "case, expected_status, expected_decision",
-    [
-        (
-            "detected",
-            BlinkCountermeasureStatus.INCONCLUSIVE,
-            RecognitionDecision.INCONCLUSIVE,
-        ),
-        (
-            "unresolved",
-            BlinkCountermeasureStatus.CONFIGURATION_UNRESOLVED,
-            None,
-        ),
-        (
-            "insufficient",
-            BlinkCountermeasureStatus.INSUFFICIENT_DATA,
-            None,
-        ),
-    ],
-)
-def test_recognition_blink_countermeasure_gate(
-    case,
-    expected_status,
-    expected_decision,
-):
-    overrides = {}
 
-    if case == "detected":
-        overrides = {
-            "blink_correction": {
-                "fisher_significance_level": 0.05,
-                "fisher_test_alternative": "greater",
-            }
-        }
-
-    pipeline = ParticipantAnalysisPipeline(
-        load_config(overrides=overrides)
-    )
-
-    blink_result = _make_blink_ratio_result()
-
-    probe, irrelevant, target = blink_result.categories
-
-    if case == "insufficient":
-        probe = replace(
-            probe,
-            blink_positive_epochs=0,
-            blink_negative_epochs=0,
-            unusable_epochs=10,
-            eligible_epochs=0,
-            blink_proportion=None,
-        )
-
-        difference = None
-
-    else:
-        probe = replace(
-            probe,
-            blink_positive_epochs=10,
-            blink_negative_epochs=0,
-            blink_proportion=1.0,
-        )
-
-        difference = 1.0
-
-    blink_result = replace(
-        blink_result,
-        categories=(probe, irrelevant, target),
-        probe_minus_irrelevance_difference=difference,
-        absolute_probe_irrelevance_difference=difference,
-    )
-
-    result = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
-        participant_id="P001",
-        blink_ratio_result=blink_result,
-    )
-
-    assert result.result is expected_decision
-    assert result.recognition_rate is None
-    assert result.total_rounds is None
-    assert result.blink_countermeasure_result is not None
-
-    assert (
-        result.blink_countermeasure_result.status
-        is expected_status
-    )
 @pytest.mark.parametrize(
     "artifact_indices",
     [
@@ -922,170 +804,6 @@ def test_pipeline_artifact_rejection(artifact_indices):
         for item in measurements.measurements
     ] == expected_trial_ids
 
-def _make_eog_recordings():
-    sampling_rate = 250.0
-
-    channels = (
-        ChannelInfo("Pz", ChannelRole.BRAIN),
-        ChannelInfo("EOG", ChannelRole.EYE),
-    )
-
-    calibration_eye = (
-        20e-6 * np.sin(
-            2 * np.pi * 10
-            * np.arange(500) / sampling_rate
-        )
-    )
-
-    calibration = Recording(
-        data=np.vstack(
-            (0.5 * calibration_eye, calibration_eye)
-        ),
-        sampling_rate_hz=sampling_rate,
-        channels=channels,
-        metadata={
-            "participant_id": "P001",
-            "session_id": "session-001",
-            "recording_id": "calibration-001",
-        },
-    )
-
-    eye = np.zeros(2000)
-
-    eye[525:625] = (
-        500e-6 * np.sin(
-            2 * np.pi * 10
-            * np.arange(100) / sampling_rate
-        )
-    )
-
-    events = (
-        StimulusEvent(
-            participant_id="P001",
-            trial_id="trial-001",
-            stimulus_id="stimulus-0001",
-            block_id="block-001",
-            label=EventLabel.PROBE,
-            onset_time_s=2.0,
-            sample_index=500,
-        ),
-        StimulusEvent(
-            participant_id="P001",
-            trial_id="trial-002",
-            stimulus_id="stimulus-0002",
-            block_id="block-001",
-            label=EventLabel.IRRELEVANCE,
-            onset_time_s=5.0,
-            sample_index=1250,
-        ),
-    )
-
-    recording = Recording(
-        data=np.vstack((0.5 * eye, eye)),
-        sampling_rate_hz=sampling_rate,
-        channels=channels,
-        events=events,
-        metadata={
-            "participant_id": "P001",
-            "session_id": "session-001",
-            "recording_id": "recording-001",
-        },
-    )
-
-    return calibration, recording
-
-
-@pytest.mark.skip(reason="EOG regression is switched off in the pipeline.")
-def test_eog_regression_before_artifact_rejection():
-    calibration, recording = _make_eog_recordings()
-
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    uncorrected = pipeline.preprocess(recording)
-
-    corrected = pipeline.preprocess(
-        recording,
-        calibration_recording=calibration,
-    )
-
-    assert uncorrected.rejected_count == 1
-    assert corrected.rejected_count == 0
-    assert corrected.accepted_count == 2
-
-    assert pipeline.apply_eog_regression(
-        recording
-    ) is recording
-
-
-@pytest.mark.skip(reason="EOG regression is switched off in the pipeline.")
-def test_eog_regression_rejects_calibration_reuse():
-    _, recording = _make_eog_recordings()
-
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    with pytest.raises(
-        ValueError,
-        match="calibration",
-    ):
-        pipeline.apply_eog_regression(
-            recording,
-            calibration_recording=recording,
-        )
-
-
-@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
-def test_pipeline_blink_detection():
-    _, recording = _make_eog_recordings()
-
-    config = load_config(
-        overrides={
-            "session": {
-                "picture_duration_ms": 1500,
-            },
-            "blink_correction": {
-                "eog_blink_channel_names": ["EOG"],
-            },
-        }
-    )
-
-    pipeline = ParticipantAnalysisPipeline(config)
-
-    result = pipeline.run_blink_detection(recording)
-
-    probe = result.for_category(EventLabel.PROBE)
-
-    irrelevant = result.for_category(
-        EventLabel.IRRELEVANCE
-    )
-
-    assert probe.blink_positive_epochs == 1
-    assert probe.blink_proportion == 1.0
-
-    assert irrelevant.blink_negative_epochs == 1
-    assert irrelevant.blink_proportion == 0.0
-
-    assert result.probe_minus_irrelevance_difference == 1.0
-
-
-@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
-def test_pipeline_blink_detection_without_montage():
-    _, recording = _make_eog_recordings()
-
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_blink_detection(recording)
-
-    assert all(
-        category.eligible_epochs == 0
-        for category in result.categories
-    )
-
-    assert sum(
-        category.unusable_epochs
-        for category in result.categories
-    ) == 2
-
-    assert result.probe_minus_irrelevance_difference is None
 
 def _make_analysis_recording(case="positive"):
     sampling_rate = 250.0
@@ -1187,13 +905,6 @@ def _make_analysis_recording(case="positive"):
         ("all_rejected", RecognitionDecision.INCONCLUSIVE),
         ("missing_target", RecognitionDecision.INCONCLUSIVE),
         ("single_irrelevant", RecognitionDecision.INCONCLUSIVE),
-        pytest.param(
-            "missing_montage",
-            None,
-            marks=pytest.mark.skip(
-                reason="Blink checks are switched off in the pipeline and recognition."
-            ),
-        ),
     ],
 )
 def test_analyze_end_to_end(case, expected_decision):
@@ -1207,12 +918,10 @@ def test_analyze_end_to_end(case, expected_decision):
         "bootstrap": {
             "iterations": 40,
         },
+        "blink_check": {
+            "channels": ["EOG"],
+        },
     }
-
-    if case != "missing_montage":
-        overrides["blink_correction"] = {
-            "eog_blink_channel_names": ["EOG"],
-        }
 
     config = load_config(overrides=overrides)
 
@@ -1232,8 +941,6 @@ def test_analyze_end_to_end(case, expected_decision):
     assert result.recognition.result is expected_decision
 
     assert result.artifact_rejection is not None
-    assert result.blink_ratio_result is None
-    assert result.eog_regression_applied is None
 
     assert (
         result.valid_measurement_count
@@ -1269,12 +976,6 @@ def test_analyze_end_to_end(case, expected_decision):
             result.recognition.checks_dict[
                 "p300_data_check"
             ].passed is False
-        )
-
-    if case == "missing_montage":
-        assert (
-            result.recognition.blink_countermeasure_result.status
-            is BlinkCountermeasureStatus.INSUFFICIENT_DATA
         )
 
 
@@ -1322,3 +1023,94 @@ def test_analyze_rejects_mixed_participant_events():
             participant_id="P001",
             recording_quality=True,
         )
+
+
+def _blink_config(**changes):
+    """Read the short test recording, whose only eye channel is called EOG."""
+    return load_config(overrides={
+        "filtering": {"filter_order": 4},
+        "session": {"picture_duration_ms": 1500},
+        "bootstrap": {"iterations": 40},
+        "blink_check": {"channels": ["EOG"], **changes},
+    })
+
+
+def _with_eye_signal(recording, blinking, *, leak=0.0):
+    """Add a blink to the chosen pictures, with a share of it reaching the brain channel."""
+    eye = np.zeros(recording.n_samples)
+    for event in recording.events:
+        if event.label in blinking:
+            start = event.sample_index + 25
+            eye[start:start + 50] = 200e-6 * np.hanning(50)
+    data = recording.data.copy()
+    data[0] += leak * eye
+    data[1] = eye
+    return replace(recording, data=data)
+
+
+def test_blinking_on_probe_makes_the_result_inconclusive():
+    recording = _with_eye_signal(_make_analysis_recording(), {EventLabel.PROBE})
+
+    result = ParticipantAnalysisPipeline(_blink_config()).analyze(
+        recording, participant_id="P001", recording_quality=True
+    )
+
+    assert result.recognition.result is RecognitionDecision.INCONCLUSIVE
+    assert result.recognition.checks_dict["blink_check"].status is CheckStatus.DETECTED
+
+
+def test_blinking_on_every_picture_does_not_stop_the_decision():
+    recording = _with_eye_signal(_make_analysis_recording(), set(EventLabel))
+
+    result = ParticipantAnalysisPipeline(_blink_config()).analyze(
+        recording, participant_id="P001", recording_quality=True
+    )
+
+    assert result.recognition.result is RecognitionDecision.RECOGNISE
+    assert result.recognition.checks_dict["blink_check"].status is CheckStatus.PASSED
+
+
+@pytest.mark.parametrize("case, decision", [
+    ("positive", None),
+    ("missing_target", None),
+    ("all_rejected", RecognitionDecision.INCONCLUSIVE),
+])
+def test_without_the_eye_channel_there_is_no_decision(case, decision):
+    pipeline = ParticipantAnalysisPipeline(_blink_config(channels=["VEOG"]))
+
+    result = pipeline.analyze(
+        _make_analysis_recording(case), participant_id="P001", recording_quality=True
+    )
+
+    assert result.recognition.result is decision
+    assert result.recognition.checks_dict["blink_check"].status is CheckStatus.INSUFFICIENT_DATA
+
+
+def test_a_calibration_recording_removes_the_eye_signal_from_the_p300():
+    clean = _make_analysis_recording()
+    leaking = _with_eye_signal(clean, set(EventLabel), leak=0.3)
+    eye = np.random.default_rng(1).normal(scale=100e-6, size=1000)
+    calibration = replace(
+        clean,
+        data=np.vstack((0.3 * eye, eye)),
+        events=(),
+        metadata={**clean.metadata, "recording_id": "calibration-001"},
+    )
+    pipeline = ParticipantAnalysisPipeline(_blink_config())
+
+    def analyze(recording, **options):
+        return pipeline.analyze(
+            recording, participant_id="P001", recording_quality=True, **options
+        )
+
+    def amplitudes(result):
+        return [item.p300_amplitude_v for item in result.p300_measurements.measurements]
+
+    expected = analyze(clean)
+    uncorrected = analyze(leaking)
+    corrected = analyze(leaking, calibration_recording=calibration)
+
+    assert np.abs(np.subtract(amplitudes(uncorrected), amplitudes(expected))).max() > 1e-7
+    np.testing.assert_allclose(amplitudes(corrected), amplitudes(expected), atol=1e-12)
+    assert corrected.eye_signal_removed is True
+    assert uncorrected.eye_signal_removed is False

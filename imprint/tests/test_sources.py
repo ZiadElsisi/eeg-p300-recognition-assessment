@@ -98,7 +98,10 @@ def test_synthetic_source_persists_seed_rng_and_effective_config_provenance():
     assert metadata["rng_strategy"] == "sha256-participant-key/seedsequence-v1"
     streams = json.loads(metadata["rng_streams_json"])
     assert streams["root_seed"] == 91
-    assert set(streams["streams"]) == {"brain_noise", "alpha", "line_noise", "drift", "events", "p300", "recognition"}
+    assert set(streams["streams"]) == {
+        "brain_noise", "alpha", "line_noise", "drift", "events", "p300", "recognition",
+        "eye_signals",
+    }
     effective = json.loads(metadata["effective_config_json"])
     assert effective["synthetic"]["seed"] == 91
     assert effective["reproducibility"]["default_seed"] == 91
@@ -215,3 +218,15 @@ def test_production_contract_and_synthetic_path_do_not_import_truth_types():
         assert "evaluation.ground_truth" not in source_text
         assert "ParticipantCondition" not in source_text
         assert "ParticipantCohort" not in source_text
+
+
+def test_old_randomness_imports_use_the_core_file():
+    from imprint.core import randomness as core_randomness
+    from imprint.data.synthetic import participant_rng
+    from imprint.data.synthetic import randomness as old_randomness
+    from imprint.data.synthetic.randomness import RNGPlan, validate_seed
+
+    assert old_randomness is core_randomness
+    assert participant_rng is core_randomness.participant_rng
+    assert RNGPlan is core_randomness.RNGPlan
+    assert validate_seed is core_randomness.validate_seed

@@ -9,8 +9,10 @@ import pytest
 
 from imprint.config import load_config
 from imprint.core import ChannelInfo, ChannelRole, EventLabel, StimulusEvent
+from imprint.core.randomness import RNGPlan
 from imprint.data.synthetic import P300ResponseProfile, SyntheticDataSource, generate_p300_component
-from imprint.data.synthetic.randomness import RNGPlan
+from imprint.data.synthetic.p300_generation import response_support_duration_s
+from imprint.data.synthetic.schedule import generate_event_schedule
 from imprint.evaluation import (
     Participant,
     ParticipantCohort,
@@ -265,6 +267,73 @@ def test_condition_profiles_have_expected_response_relationships_across_trials(c
     }
 
 
+@pytest.mark.parametrize("picture_count", [1, 2])
+def test_countermeasures_raise_every_trial_of_the_selected_pictures(config, picture_count):
+    settings = config.synthetic_p300
+    profile = P300ResponseProfile(
+        8.0, 2.0, 8.0, selected_irrelevance_count=picture_count, selected_irrelevance_amplitude_uv=8.0
+    )
+    events = tuple(generate_event_schedule(config, "P001"))
+    component = generate_component(config, events, profile, n_samples=events[-1].sample_index + 1000)
+    pz = make_channels(config).index(ChannelInfo("Pz", ChannelRole.BRAIN, "V"))
+    latency = round(settings.peak_latency_ms * config.signal.sampling_rate / 1000)
+
+    peaks = {}
+    for event in events:
+        if event.label is EventLabel.IRRELEVANCE:
+            peaks.setdefault(event.stimulus_id, []).append(component[pz, event.sample_index + latency])
+    raised = [values for values in peaks.values() if np.allclose(values, 8e-6)]
+    normal = [values for values in peaks.values() if np.allclose(values, 2e-6)]
+
+    assert len(raised) == picture_count
+    assert len(raised) + len(normal) == len(peaks) == 8
+    assert all(len(values) == config.session.repetitions_per_picture for values in raised)
+
+
+def test_selecting_more_irrelevance_pictures_than_exist_is_rejected(config):
+    events = tuple(generate_event_schedule(config, "P001"))
+    profile = P300ResponseProfile(
+        8.0, 2.0, 8.0, selected_irrelevance_count=9, selected_irrelevance_amplitude_uv=8.0
+    )
+    with pytest.raises(ValueError, match="only 8 Irrelevance pictures"):
+        generate_component(config, events, profile, n_samples=events[-1].sample_index + 1000)
+
+
+def test_selected_irrelevance_count_needs_an_amplitude():
+    with pytest.raises(ValueError, match="needs selected_irrelevance_amplitude_uv"):
+        P300ResponseProfile(8.0, 2.0, 8.0, selected_irrelevance_count=1)
+
+
+@pytest.mark.parametrize("bad", [-1.0, float("nan"), True, np.float32(8.0)])
+def test_profile_rejects_invalid_amplitudes(bad):
+    with pytest.raises(ValueError, match="probe_amplitude_uv"):
+        P300ResponseProfile(bad, 2.0, 8.0)
+    with pytest.raises(ValueError, match="selected_irrelevance_amplitude_uv"):
+        P300ResponseProfile(8.0, 2.0, 8.0, selected_irrelevance_amplitude_uv=bad)
+
+
+def test_trial_latency_varies_within_its_limit_and_fits_the_response_support(config):
+    from dataclasses import replace
+
+    settings = replace(config.synthetic_p300, trial_latency_sd_ms=50.0)
+    trial_samples, sampling_rate = 300, config.signal.sampling_rate
+    events = tuple(make_event(sample_index=i * trial_samples, trial=i + 1) for i in range(1000))
+    component = generate_component(
+        replace(config, synthetic_p300=settings), events, P300ResponseProfile(8.0, 2.0, 8.0),
+        n_samples=len(events) * trial_samples,
+    )
+    pz = make_channels(config).index(ChannelInfo("Pz", ChannelRole.BRAIN, "V"))
+    trials = component[pz].reshape(len(events), trial_samples)
+
+    # Peaks fall on whole samples, so allow half a sample of rounding.
+    shifts_ms = trials.argmax(axis=1) / sampling_rate * 1000 - settings.peak_latency_ms
+    assert np.std(shifts_ms) == pytest.approx(50.0, rel=0.1)
+    assert np.abs(shifts_ms).max() <= 3 * 50.0 + 500 / sampling_rate
+
+    last_response_s = np.flatnonzero(trials.any(axis=0)).max() / sampling_rate
+    assert last_response_s <= response_support_duration_s(settings)
+
+
 def test_source_composes_background_and_p300_and_keeps_p300_optional(config):
     events = (make_event(),)
     profile = P300ResponseProfile(8.0, 2.0, 8.0)
@@ -289,6 +358,11 @@ def test_source_composes_background_and_p300_and_keeps_p300_optional(config):
     )
     assert not hasattr(with_p300, "condition")
     assert "condition" not in with_p300.metadata
+
+
+def test_source_rejects_a_p300_profile_without_events(config):
+    with pytest.raises(ValueError, match="p300_profile needs events"):
+        SyntheticDataSource(config, p300_profile=P300ResponseProfile(8.0, 2.0, 8.0))
 
 
 def test_evaluation_runner_maps_all_five_conditions_without_metadata_leak(config):

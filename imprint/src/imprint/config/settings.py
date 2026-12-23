@@ -168,6 +168,61 @@ class SyntheticP300Settings:
 
 
 @dataclass(frozen=True)
+class SyntheticEyeSettings:
+    """Provisional settings for simulated blinks and sideways eye movements."""
+
+    blinks_per_minute: float
+    blink_rate_spread: float
+    blink_size_uv: float
+    blink_size_sd_uv: float
+    blink_duration_range_ms: tuple[float, float]
+    blink_delay_ms: float
+    blink_delay_sd_ms: float
+    blink_shares: tuple[tuple[str, float], ...]
+    deliberate_blink_chance: float
+    deliberate_blink_delay_range_ms: tuple[float, float]
+    eye_movement_max_uv: float
+    eye_movement_interval_s: float
+    eye_movement_shares: tuple[tuple[str, float], ...]
+    calibration_duration_s: float
+    calibration_blink_interval_s: float
+    calibration_look_interval_s: float
+    calibration_look_uv: float
+
+    def __post_init__(self) -> None:
+        for name in (
+            "blinks_per_minute", "blink_rate_spread", "blink_size_uv", "blink_size_sd_uv",
+            "blink_delay_ms", "blink_delay_sd_ms", "eye_movement_max_uv",
+        ):
+            if finite_real(f"synthetic_eye.{name}", getattr(self, name)) < 0:
+                raise ValueError(f"synthetic_eye.{name} must be non-negative")
+        for name in (
+            "eye_movement_interval_s", "calibration_duration_s", "calibration_blink_interval_s",
+            "calibration_look_interval_s", "calibration_look_uv",
+        ):
+            if finite_real(f"synthetic_eye.{name}", getattr(self, name)) <= 0:
+                raise ValueError(f"synthetic_eye.{name} must be positive")
+
+        durations = [finite_real("synthetic_eye.blink_duration_range_ms", value) for value in self.blink_duration_range_ms]
+        if len(durations) != 2 or not 0 < durations[0] <= durations[1]:
+            raise ValueError("synthetic_eye.blink_duration_range_ms must be a positive minimum and a maximum")
+
+        fraction("synthetic_eye.deliberate_blink_chance", self.deliberate_blink_chance)
+        delays = [
+            finite_real("synthetic_eye.deliberate_blink_delay_range_ms", value)
+            for value in self.deliberate_blink_delay_range_ms
+        ]
+        if len(delays) != 2 or not 0 <= delays[0] <= delays[1]:
+            raise ValueError("synthetic_eye.deliberate_blink_delay_range_ms must be a non-negative minimum and a maximum")
+
+        for channel, share in self.blink_shares:
+            fraction(f"synthetic_eye.blink_shares.{channel}", share)
+        for channel, share in self.eye_movement_shares:
+            if abs(finite_real(f"synthetic_eye.eye_movement_shares.{channel}", share)) > 1:
+                raise ValueError(f"synthetic_eye.eye_movement_shares.{channel} must be between -1 and 1")
+
+
+@dataclass(frozen=True)
 class BootstrapSettings:
     iterations: int
     recognition_threshold: float
@@ -191,42 +246,51 @@ class BootstrapSettings:
 
 
 @dataclass(frozen=True)
-class BlinkCorrectionSettings:
-    method: str
-    use_eye_channels: bool
-    compare_probe_irrelevance: bool
-    blink_ratio_difference_threshold: float
-    require_significant_fisher_test: bool
-    remove_category_average_response: bool
-    fisher_significance_level: float | None = None
-    fisher_test_alternative: str | None = None
-    eog_blink_channel_names: tuple[str, ...] | None = None
-    eog_blink_peak_to_peak_threshold_uv: float = 100.0
-    eog_blink_window_duration_ms: float = 100.0
-    eog_blink_window_step_ms: float = 25.0
+class BlinkCheckSettings:
+    """How blinks are found, and when more blinks on Probe pictures are suspicious."""
 
-    def __post_init__(self) :
+    channels: tuple[str, ...]
+    blink_threshold_uv: float
+    time_after_picture_ms: float
+    window_ms: float
+    window_step_ms: float
+    minimum_trials: int
+    share_difference_threshold: float
+    significance_level: float
 
-        for name in ("use_eye_channels", "compare_probe_irrelevance", "require_significant_fisher_test", "remove_category_average_response"):
-            if not isinstance(getattr(self, name), bool):
-                raise ValueError(f"blink_correction.{name} must be a boolean")
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.channels, tuple)
+            or len(self.channels) not in (1, 2)
+            or any(not isinstance(name, str) or not name.strip() for name in self.channels)
+            or len(set(self.channels)) != len(self.channels)
+        ):
+            raise ValueError("blink_check.channels must be one or two different channel names")
+        for name in ("blink_threshold_uv", "time_after_picture_ms", "window_ms", "window_step_ms"):
+            if finite_real(f"blink_check.{name}", getattr(self, name)) <= 0:
+                raise ValueError(f"blink_check.{name} must be positive")
+        if self.window_step_ms > self.window_ms:
+            raise ValueError("blink_check.window_step_ms must not exceed blink_check.window_ms")
+        if self.window_ms > self.time_after_picture_ms:
+            raise ValueError("blink_check.window_ms must not exceed blink_check.time_after_picture_ms")
+        positive_int("blink_check.minimum_trials", self.minimum_trials)
+        fraction("blink_check.share_difference_threshold", self.share_difference_threshold)
+        if not 0 < finite_real("blink_check.significance_level", self.significance_level) < 1:
+            raise ValueError("blink_check.significance_level must be above 0 and below 1")
 
-        fraction("blink_correction.blink_ratio_difference_threshold", self.blink_ratio_difference_threshold)
 
-        if self.fisher_significance_level is not None:
-            level = finite_real("blink_correction.fisher_significance_level", self.fisher_significance_level)
-            if not 0 < level < 1:
-                raise ValueError("blink_correction.fisher_significance_level must be between 0 and 1")
+@dataclass(frozen=True)
+class EogRegressionSettings:
+    """The part of the calibration from which the eye signal amounts are learned."""
 
+    learn_low_hz: float
+    learn_high_hz: float
 
-        if finite_real("blink_correction.eog_blink_peak_to_peak_threshold_uv", self.eog_blink_peak_to_peak_threshold_uv) <= 0:
-            raise ValueError("blink_correction.eog_blink_peak_to_peak_threshold_uv must be positive")
-        if finite_real("blink_correction.eog_blink_window_duration_ms", self.eog_blink_window_duration_ms) <= 0:
-            raise ValueError("blink_correction.eog_blink_window_duration_ms must be positive")
-        if finite_real("blink_correction.eog_blink_window_step_ms", self.eog_blink_window_step_ms) <= 0:
-            raise ValueError("blink_correction.eog_blink_window_step_ms must be positive")
-        if self.eog_blink_window_step_ms > self.eog_blink_window_duration_ms:
-            raise ValueError("blink_correction.eog_blink_window_step_ms must not exceed its window duration")
+    def __post_init__(self) -> None:
+        low = finite_real("eog_regression.learn_low_hz", self.learn_low_hz)
+        high = finite_real("eog_regression.learn_high_hz", self.learn_high_hz)
+        if not 0 < low < high:
+            raise ValueError("eog_regression must satisfy 0 < learn_low_hz < learn_high_hz")
 
 
 @dataclass(frozen=True)
@@ -432,13 +496,15 @@ class ImprintConfig:
     artifact_rejection: ArtifactRejectionSettings
     p300: P300Settings
     bootstrap: BootstrapSettings
-    blink_correction: BlinkCorrectionSettings
+    blink_check: BlinkCheckSettings
+    eog_regression: EogRegressionSettings
     countermeasure: CountermeasureSettings
     attention_evaluation: AttentionEvaluationSettings
     additional_deception_checks: AdditionalDeceptionChecksSettings
     session: SessionSettings
     synthetic: SyntheticSettings
     synthetic_p300: SyntheticP300Settings
+    synthetic_eye: SyntheticEyeSettings
     reproducibility: ReproducibilitySettings
     keep_proxy_labels_explicit: bool
     reporting_output_directory: str
@@ -450,8 +516,9 @@ class ImprintConfig:
         if self.p300.channel != self.signal.primary_p300_channel:
             raise ValueError("p300.channel must match signal.primary_p300_channel")
 
-        if self.blink_correction.eog_blink_window_duration_ms > self.session.picture_duration_ms:
-            raise ValueError("blink-correction window duration must fit within the stimulus presentation")
+        ## Otherwise a blink after the next picture would be counted for this one
+        if self.blink_check.time_after_picture_ms > self.session.inter_picture_interval_min_seconds * 1000:
+            raise ValueError("blink_check.time_after_picture_ms must not exceed session.inter_picture_interval_min_seconds")
         if self.synthetic.sampling_rate != self.signal.sampling_rate:
             raise ValueError("synthetic sampling rate must match signal.sampling_rate")
         if self.synthetic.seed != self.reproducibility.default_seed:
@@ -461,6 +528,9 @@ class ImprintConfig:
             raise ValueError("synthetic_p300.channel_gains must define each configured brain channel exactly once")
         if gains.get(self.signal.primary_p300_channel, 0.0) <= 0:
             raise ValueError("synthetic_p300 primary P300 channel gain must be positive")
+        for name in ("blink_shares", "eye_movement_shares"):
+            if set(dict(getattr(self.synthetic_eye, name))) != set(self.signal.brain_channels):
+                raise ValueError(f"synthetic_eye.{name} must define each configured brain channel exactly once")
         if not isinstance(self.keep_proxy_labels_explicit, bool):
             raise ValueError("evaluation.keep_proxy_labels_explicit must be a boolean")
         if not self.reporting_output_directory.strip():
@@ -473,6 +543,8 @@ class ImprintConfig:
         """Return the effective configuration, including values derived at load time."""
         result = asdict(self)
         result["synthetic_p300"]["channel_gains"] = dict(self.synthetic_p300.channel_gains)
+        for name in ("blink_shares", "eye_movement_shares"):
+            result["synthetic_eye"][name] = dict(getattr(self.synthetic_eye, name))
         result["session"].update(
             picture_count=self.session.picture_count,
             total_trials=self.session.total_trials,

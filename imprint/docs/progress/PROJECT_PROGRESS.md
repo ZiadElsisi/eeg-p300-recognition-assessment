@@ -9,7 +9,7 @@
 | What each module and API does | [API_REFERENCE.md](../API_REFERENCE.md) |
 | Status of the 38 tasks | [TASK_AUDIT.md](TASK_AUDIT.md) |
 | What changed and when, and past test runs | [CHANGELOG.md](CHANGELOG.md) |
-| Turning switched-off checks back on | [reenabling-checks.md](../guides/reenabling-checks.md) |
+| Turning the reaction-time checks back on | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Installing and configuring | [Imprint README](../../README.md) |
 
 ## Current status
@@ -22,13 +22,16 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | Filtering, epoching, artifact rejection, baseline, P300 measurement | Working in the pipeline |
 | Recognition: Probe count, quality, attention, Irrelevance and main bootstrap checks | Working in the pipeline |
 | Participant JSON report and study evaluation | Working |
-| EOG regression, blink checks, reaction-time checks | Code exists, but the pipeline does not use them |
-| ERP Core P3 source adapter | Written, no tests; the raw dataset is not in the project |
-| Command line, hardware input, learned recording quality, blink simulation | Not started |
+| Reaction-time checks | Switched off: the code is commented out and its tests were deleted |
+| Blink check | Working in the pipeline; see [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
+| EOG regression | Working in the pipeline when a calibration recording is given. The simulator can make one, but the notebooks do not use it yet |
+| ERP Core P3 source adapter | Written and tested; the raw dataset is not in the project |
+| Blink simulation | Ordinary blinks, sideways eye movements and the extra Probe blinks of deliberate blinkers work. The blink check catches most of the deliberate blinkers. The calibration recording works |
+| Command line, hardware input, learned recording quality | Not started |
 
-**Latest test run (2026-12-22):** 479 passed, 22 skipped, 0 failed. The skipped tests cover the blink (10), reaction-time (10) and EOG (2) features that are switched off.
+**Latest test run (2026-12-23):** 495 passed, 0 skipped, 0 failed. The reaction-time checks and the ERP Core reaction-time parser have no tests.
 
-**Results so far are synthetic only.** The latest 600-participant run (2026-12-11, sampling with replacement) reached 85.29% accuracy over 272 conclusive Knows / Does-not-know participants, with 28 inconclusive. It does not show how Imprint performs on real EEG. The full figures are in the changelog.
+**Results so far are synthetic only.** The full system, with simulated blinks and calibration, reached 94.79% accuracy over 1,133 conclusive Knows / Does-not-know participants, with 67 inconclusive (2026-12-23). Single groups of 300 ranged from 91% to 97%. It does not show how Imprint performs on real EEG. The figures, and why they are higher than the earlier 85.29%, are in [DEMO_PLAN.md](DEMO_PLAN.md#accuracy-results).
 
 ## How data flows
 
@@ -70,10 +73,10 @@ flowchart LR
 
 **Scientific**
 - Nothing has been validated on real Imprint recordings.
-- The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, and no blink simulation.
+- The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, except in how often they blink. The size, timing and spread of blinks and eye movements are provisional.
 - The pipeline is told whether recording quality is acceptable; it does not work it out.
-- Blink detector settings (100 ms window, 25 ms step, above 100 µV) are preliminary. The EOG montage, polarity and reference labels are unknown.
-- The Fisher test's significance level and direction are unset, so a large blink difference returns `CONFIGURATION_UNRESOLVED`. One eligible trial per group is currently enough to run it.
+- The blink check and EOG regression are untested on real Imprint recordings, and all `[blink_check]` settings are provisional. The physical eye channels, their polarity and blink labels are unknown.
+- Regression can remove real brain activity that resembles the eye signal.
 - Reaction-time rules are proposals awaiting approval from the protocol owner.
 
 **Software**
@@ -84,22 +87,23 @@ flowchart LR
   - `[reproducibility]`: `capture_effective_config`, `capture_code_revision`, `capture_software_versions`, `capture_source_identity`
   - `[evaluation]`: `keep_proxy_labels_explicit`
   - `[reporting]`: `output_directory`, `format`
-- `mne`, which the ERP Core adapter needs, is not declared in `pyproject.toml`.
-- The 600- and 800-participant notebooks will regenerate their cached recordings on the next run, because removing `total_channel_count` changed the cache fingerprint.
+- The 600- and 800-participant notebooks will regenerate their cached recordings on the next run, because removing `total_channel_count` changed the cache fingerprint and the countermeasure change raised their simulation version. Their saved results predate both changes and the lower drift noise. The 800-participant notebook uses the default sampling method, which is now `with_replacement`; its saved results used `without_replacement`.
 - The repository's main `README.md` names `default.yaml`; the real file is `configs/default.toml`.
 
 ## Next work
 
-This is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AUDIT.md).
+**First:** the examiner demo (eye signals, EDF+ files, a demo screen, PostgreSQL and LDA). See [DEMO_PLAN.md](DEMO_PLAN.md) for its decisions and open questions.
+
+The rest is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AUDIT.md).
 
 | Work | What it needs |
 |---|---|
-| Decide whether to reconnect the blink, EOG and reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
+| Decide whether to reconnect the reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Validate blink ratios (Task 23) | EOG montage, reference and polarity; blind-labelled Imprint recordings; one rule for Probe and Irrelevance |
-| Settle the blink countermeasure policy (Task 24) | Fisher significance level, direction and minimum trials from the protocol |
 | Approve the reaction-time rules (Task 25) | Trial choice, correctness, thresholds, missing data and the effect on the decision; then real response data |
-| Add blink and eye-artifact simulation (Task 08) | Timing, amplitudes and eye-channel behaviour |
-| Test the ERP Core adapter (Task 30) | Unit, alignment and error tests, a dataset load check, and `mne` declared |
+| Get supervisor approval for the blink settings, and tell Jasmine about the 1-second blink check | Next; see the steps in [DEMO_PLAN.md](DEMO_PLAN.md#eye-signal-steps) |
+| Approve the blink check settings (Task 24) | Protocol approval of the values in `[blink_check]` |
+| Finish checking the ERP Core adapter (Task 30) | A repeatable load check with the real dataset |
 | Add recording-quality assessment (Task 30) | Blind quality labels and a model validated by participant. Do not train it on conditions or recognition results |
 | Extend artifact-rejection tests (Task 35) | Exact-threshold and channel-selection cases |
 | Finish provenance (Task 34) and the command line (Task 36) | Save the config and code version with analysis results |

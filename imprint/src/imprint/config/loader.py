@@ -18,9 +18,10 @@ from .settings import (
     AdditionalDeceptionChecksSettings,
     AttentionEvaluationSettings,
     ArtifactRejectionSettings,
-    BlinkCorrectionSettings,
+    BlinkCheckSettings,
     BootstrapSettings,
     CountermeasureSettings,
+    EogRegressionSettings,
     EpochSettings,
     FilteringSettings,
     ImprintConfig,
@@ -28,6 +29,7 @@ from .settings import (
     ReproducibilitySettings,
     SessionSettings,
     SignalSettings,
+    SyntheticEyeSettings,
     SyntheticSettings,
     SyntheticP300Settings,
 )
@@ -82,9 +84,9 @@ def _build_config(data: object) -> ImprintConfig:
     root = _is_dict(data, "root")
     expected_sections = {
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
-        "bootstrap", "blink_correction", "countermeasure", "attention_evaluation",
+        "bootstrap", "blink_check", "eog_regression", "countermeasure", "attention_evaluation",
         "additional_deception_checks", "session",
-        "synthetic", "synthetic_p300", "reproducibility", "evaluation", "reporting",
+        "synthetic", "synthetic_p300", "synthetic_eye", "reproducibility", "evaluation", "reporting",
     }
     missing = expected_sections - set(root)
     unknown = set(root) - expected_sections
@@ -159,27 +161,20 @@ def _build_config(data: object) -> ImprintConfig:
         resampling_method=bootstrap_data.get("resampling_method"),
     )
 
-    blink_data = _is_dict(root["blink_correction"], "blink_correction")
-    _reject_unknown_keys(blink_data, "blink_correction", {
-        "method", "use_eye_channels", "compare_probe_irrelevance", "blink_ratio_difference_threshold",
-        "require_significant_fisher_test", "remove_category_average_response", "fisher_significance_level",
-        "fisher_test_alternative",
-        "eog_blink_channel_names", "eog_blink_peak_to_peak_threshold_uv",
-        "eog_blink_window_duration_ms", "eog_blink_window_step_ms",
+    blink_data = _is_dict(root["blink_check"], "blink_check")
+    _reject_unknown_keys(blink_data, "blink_check", {
+        "channels", "blink_threshold_uv", "time_after_picture_ms", "window_ms", "window_step_ms", "minimum_trials",
+        "share_difference_threshold", "significance_level",
     })
-    blink_correction = BlinkCorrectionSettings(
-        method=_required(blink_data, "blink_correction", "method"),
-        use_eye_channels=_required(blink_data, "blink_correction", "use_eye_channels"),
-        compare_probe_irrelevance=_required(blink_data, "blink_correction", "compare_probe_irrelevance"),
-        blink_ratio_difference_threshold=_required(blink_data, "blink_correction", "blink_ratio_difference_threshold"),
-        require_significant_fisher_test=_required(blink_data, "blink_correction", "require_significant_fisher_test"),
-        remove_category_average_response=_required(blink_data, "blink_correction", "remove_category_average_response"),
-        fisher_significance_level=blink_data.get("fisher_significance_level"),
-        fisher_test_alternative=blink_data.get("fisher_test_alternative"),
-        eog_blink_channel_names=_as_tuple(blink_data.get("eog_blink_channel_names")),
-        eog_blink_peak_to_peak_threshold_uv=blink_data.get("eog_blink_peak_to_peak_threshold_uv", 100.0),
-        eog_blink_window_duration_ms=blink_data.get("eog_blink_window_duration_ms", 100.0),
-        eog_blink_window_step_ms=blink_data.get("eog_blink_window_step_ms", 25.0),
+    blink_check = BlinkCheckSettings(
+        channels=_as_tuple(_required(blink_data, "blink_check", "channels")),
+        blink_threshold_uv=_required(blink_data, "blink_check", "blink_threshold_uv"),
+        time_after_picture_ms=_required(blink_data, "blink_check", "time_after_picture_ms"),
+        window_ms=_required(blink_data, "blink_check", "window_ms"),
+        window_step_ms=_required(blink_data, "blink_check", "window_step_ms"),
+        minimum_trials=_required(blink_data, "blink_check", "minimum_trials"),
+        share_difference_threshold=_required(blink_data, "blink_check", "share_difference_threshold"),
+        significance_level=_required(blink_data, "blink_check", "significance_level"),
     )
 
     countermeasure_data = _is_dict(root["countermeasure"], "countermeasure")
@@ -321,6 +316,46 @@ def _build_config(data: object) -> ImprintConfig:
         channel_gains=tuple((name, gain) for name, gain in channel_gains_data.items()),
     )
 
+    eye_data = _is_dict(root["synthetic_eye"], "synthetic_eye")
+    _reject_unknown_keys(eye_data, "synthetic_eye", {
+        "blinks_per_minute", "blink_rate_spread", "blink_size_uv", "blink_size_sd_uv",
+        "blink_duration_range_ms", "blink_delay_ms", "blink_delay_sd_ms", "blink_shares",
+        "deliberate_blink_chance", "deliberate_blink_delay_range_ms",
+        "eye_movement_max_uv", "eye_movement_interval_s", "eye_movement_shares",
+        "calibration_duration_s", "calibration_blink_interval_s",
+        "calibration_look_interval_s", "calibration_look_uv",
+    })
+    blink_shares_data = _is_dict(_required(eye_data, "synthetic_eye", "blink_shares"), "synthetic_eye.blink_shares")
+    movement_shares_data = _is_dict(
+        _required(eye_data, "synthetic_eye", "eye_movement_shares"), "synthetic_eye.eye_movement_shares"
+    )
+    synthetic_eye = SyntheticEyeSettings(
+        blinks_per_minute=_required(eye_data, "synthetic_eye", "blinks_per_minute"),
+        blink_rate_spread=_required(eye_data, "synthetic_eye", "blink_rate_spread"),
+        blink_size_uv=_required(eye_data, "synthetic_eye", "blink_size_uv"),
+        blink_size_sd_uv=_required(eye_data, "synthetic_eye", "blink_size_sd_uv"),
+        blink_duration_range_ms=_as_tuple(_required(eye_data, "synthetic_eye", "blink_duration_range_ms")),
+        blink_delay_ms=_required(eye_data, "synthetic_eye", "blink_delay_ms"),
+        blink_delay_sd_ms=_required(eye_data, "synthetic_eye", "blink_delay_sd_ms"),
+        blink_shares=tuple(blink_shares_data.items()),
+        deliberate_blink_chance=_required(eye_data, "synthetic_eye", "deliberate_blink_chance"),
+        deliberate_blink_delay_range_ms=_as_tuple(_required(eye_data, "synthetic_eye", "deliberate_blink_delay_range_ms")),
+        eye_movement_max_uv=_required(eye_data, "synthetic_eye", "eye_movement_max_uv"),
+        eye_movement_interval_s=_required(eye_data, "synthetic_eye", "eye_movement_interval_s"),
+        eye_movement_shares=tuple(movement_shares_data.items()),
+        calibration_duration_s=_required(eye_data, "synthetic_eye", "calibration_duration_s"),
+        calibration_blink_interval_s=_required(eye_data, "synthetic_eye", "calibration_blink_interval_s"),
+        calibration_look_interval_s=_required(eye_data, "synthetic_eye", "calibration_look_interval_s"),
+        calibration_look_uv=_required(eye_data, "synthetic_eye", "calibration_look_uv"),
+    )
+
+    regression_data = _is_dict(root["eog_regression"], "eog_regression")
+    _reject_unknown_keys(regression_data, "eog_regression", {"learn_low_hz", "learn_high_hz"})
+    eog_regression = EogRegressionSettings(
+        learn_low_hz=_required(regression_data, "eog_regression", "learn_low_hz"),
+        learn_high_hz=_required(regression_data, "eog_regression", "learn_high_hz"),
+    )
+
     evaluation_data = _is_dict(root["evaluation"], "evaluation")
     _reject_unknown_keys(evaluation_data, "evaluation", {"keep_proxy_labels_explicit"})
     reporting_data = _is_dict(root["reporting"], "reporting")
@@ -333,13 +368,15 @@ def _build_config(data: object) -> ImprintConfig:
         artifact_rejection=artifact_rejection,
         p300=p300,
         bootstrap=bootstrap,
-        blink_correction=blink_correction,
+        blink_check=blink_check,
+        eog_regression=eog_regression,
         countermeasure=countermeasure,
         attention_evaluation=attention_evaluation,
         additional_deception_checks=additional_deception_checks,
         session=session,
         synthetic=synthetic,
         synthetic_p300=synthetic_p300,
+        synthetic_eye=synthetic_eye,
         reproducibility=reproducibility,
         keep_proxy_labels_explicit=_required(evaluation_data, "evaluation", "keep_proxy_labels_explicit"),
         reporting_output_directory=_required(reporting_data, "reporting", "output_directory"),

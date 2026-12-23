@@ -23,14 +23,52 @@ def calculate_recognition_decision(
     target_amplitude: list[float],
     recording_quality: bool,
     *,
+    blink_check: CheckResult,
     config: ImprintConfig,
     rng: np.random.Generator,
     seed: int,
 ) -> RecognitionResult:
-    """ Probe-vs-Irrelevance bootstrap decision."""
+    """
+    Determines whether the participant recognizes the Probe stimuli by comparing
+    their P300 amplitudes with those of the Irrelevance stimuli using bootstrap analysis.
+
+    The blink check comes first. If the participant blinks suspiciously often on Probe
+    pictures, the result is INCONCLUSIVE. If the blinks could not be checked, there is
+    no decision (None). In both cases, the other checks are not run.
+
+    Before making the recognition decision, evaluates three conditions:
+        1. Probe count: Ensures that enough Probe measurements are available.
+        2. Recording quality: Ensures that the EEG recording meets quality requirements.
+        3. Attention: Checks whether the participant demonstrates sufficient attention
+           using their Target responses.
+
+    If any of these checks fail, the result is INCONCLUSIVE and no recognition
+    decision is made.
+
+    If all three checks pass, bootstrap analysis compares the Probe and Irrelevance
+    amplitudes. The participant is classified as RECOGNISE or NOT_RECOGNISE
+    based on whether the bootstrap recognition rate reaches the configured threshold.
+
+    Separately, compares Irrelevance stimuli against one another to detect unusually
+    high responses to particular stimuli. If this check fails, an investigation is
+    required, regardless of the main recognition result.
+
+    All check results and the final decision are returned in a RecognitionResult.
+    """
     _validate_dependencies(config, rng, seed)
 
-    checks_dict: dict[str, CheckResult] = {}
+    checks_dict: dict[str, CheckResult] = {"blink_check": blink_check}
+    if not blink_check.passed:
+        detected = blink_check.status is CheckStatus.DETECTED
+        return RecognitionResult(
+            result=RecognitionDecision.INCONCLUSIVE if detected else None,
+            checks_dict=checks_dict,
+            recognition_rate=None,
+            threshold=None,
+            total_rounds=None,
+            investigation_required=False,
+        )
+
     probe_count_check = evaluate_probe_count(len(probe_amplitudes), config=config)
     checks_dict["probe_count_check"] = probe_count_check
 
@@ -150,6 +188,17 @@ def evaluate_attention(
     )
 
 
+def insufficient(threshold: float, reason: str) -> CheckResult:
+    """Return the result of a check that did not have enough data to run."""
+    return CheckResult(
+        passed=False,
+        measured_value=None,
+        threshold=threshold,
+        reason=reason,
+        status=CheckStatus.INSUFFICIENT_DATA,
+    )
+
+
 def evaluate_irrelevant_vs_irrelevant(
     irrelevance_dict: dict[str, list[float]],
     *,
@@ -162,29 +211,23 @@ def evaluate_irrelevant_vs_irrelevant(
         config.additional_deception_checks.deception_checks_threshold
     )
 
-    def insufficient(reason: str) -> CheckResult:
-        return CheckResult(
-            passed=False,
-            measured_value=None,
-            threshold=deception_checks_threshold,
-            reason=reason,
-            status=CheckStatus.INSUFFICIENT_DATA,
-        )
-
     if not isinstance(irrelevance_dict, dict):
-        return insufficient("Irrelevance measurements must be provided by stimulus item.")
+        return insufficient(deception_checks_threshold, "Irrelevance measurements must be provided by stimulus item.")
     if len(irrelevance_dict) < 2:
-        return insufficient("At least two Irrelevance items are required.")
+        return insufficient(deception_checks_threshold, "At least two Irrelevance items are required.")
 
     # Validate every item before the first bootstrap, so a malformed later item
     # cannot follow partial processing of earlier ones.
     for stimulus_id, amplitudes in irrelevance_dict.items():
+        if not isinstance(stimulus_id, str) or not stimulus_id.strip():
+            return insufficient(deception_checks_threshold, "Irrelevance item IDs must be non-empty strings.")
         try:
             values = np.asarray(amplitudes)
         except (TypeError, ValueError):
-            return insufficient(f"Irrelevance item {stimulus_id!r} has invalid measurements.")
+            return insufficient(deception_checks_threshold, f"Irrelevance item {stimulus_id!r} has invalid measurements.")
         if values.ndim != 1 or values.size == 0:
             return insufficient(
+                deception_checks_threshold,
                 f"Irrelevance item {stimulus_id!r} must contain a non-empty "
                 "one-dimensional measurement group."
             )
@@ -192,10 +235,12 @@ def evaluate_irrelevant_vs_irrelevant(
             values.dtype, np.complexfloating
         ):
             return insufficient(
+                deception_checks_threshold,
                 f"Irrelevance item {stimulus_id!r} measurements must be real numeric values."
             )
         if not np.all(np.isfinite(values)):
             return insufficient(
+                deception_checks_threshold,
                 f"Irrelevance item {stimulus_id!r} measurements must all be finite."
             )
 
