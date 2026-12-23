@@ -252,7 +252,7 @@ class ParticipantAnalysisPipeline:
         # Blinks are checked on the original recording.
         blink_check = check_blinks(recording, self.config)
         if calibration_recording is not None:
-            recording = remove_eye_signal(recording, calibration_recording)
+            recording = remove_eye_signal(recording, calibration_recording, self.config.eog_regression)
 
         # Preprocess EEG and retain artifact rejection records.
         rejection = self.preprocess(recording)

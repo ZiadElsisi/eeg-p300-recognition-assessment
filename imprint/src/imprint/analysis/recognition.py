@@ -188,6 +188,17 @@ def evaluate_attention(
     )
 
 
+def insufficient(threshold: float, reason: str) -> CheckResult:
+    """Return the result of a check that did not have enough data to run."""
+    return CheckResult(
+        passed=False,
+        measured_value=None,
+        threshold=threshold,
+        reason=reason,
+        status=CheckStatus.INSUFFICIENT_DATA,
+    )
+
+
 def evaluate_irrelevant_vs_irrelevant(
     irrelevance_dict: dict[str, list[float]],
     *,
@@ -200,31 +211,23 @@ def evaluate_irrelevant_vs_irrelevant(
         config.additional_deception_checks.deception_checks_threshold
     )
 
-    def insufficient(reason: str) -> CheckResult:
-        return CheckResult(
-            passed=False,
-            measured_value=None,
-            threshold=deception_checks_threshold,
-            reason=reason,
-            status=CheckStatus.INSUFFICIENT_DATA,
-        )
-
     if not isinstance(irrelevance_dict, dict):
-        return insufficient("Irrelevance measurements must be provided by stimulus item.")
+        return insufficient(deception_checks_threshold, "Irrelevance measurements must be provided by stimulus item.")
     if len(irrelevance_dict) < 2:
-        return insufficient("At least two Irrelevance items are required.")
+        return insufficient(deception_checks_threshold, "At least two Irrelevance items are required.")
 
     # Validate every item before the first bootstrap, so a malformed later item
     # cannot follow partial processing of earlier ones.
     for stimulus_id, amplitudes in irrelevance_dict.items():
         if not isinstance(stimulus_id, str) or not stimulus_id.strip():
-            return insufficient("Irrelevance item IDs must be non-empty strings.")
+            return insufficient(deception_checks_threshold, "Irrelevance item IDs must be non-empty strings.")
         try:
             values = np.asarray(amplitudes)
         except (TypeError, ValueError):
-            return insufficient(f"Irrelevance item {stimulus_id!r} has invalid measurements.")
+            return insufficient(deception_checks_threshold, f"Irrelevance item {stimulus_id!r} has invalid measurements.")
         if values.ndim != 1 or values.size == 0:
             return insufficient(
+                deception_checks_threshold,
                 f"Irrelevance item {stimulus_id!r} must contain a non-empty "
                 "one-dimensional measurement group."
             )
@@ -232,10 +235,12 @@ def evaluate_irrelevant_vs_irrelevant(
             values.dtype, np.complexfloating
         ):
             return insufficient(
+                deception_checks_threshold,
                 f"Irrelevance item {stimulus_id!r} measurements must be real numeric values."
             )
         if not np.all(np.isfinite(values)):
             return insufficient(
+                deception_checks_threshold,
                 f"Irrelevance item {stimulus_id!r} measurements must all be finite."
             )
 

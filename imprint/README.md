@@ -64,7 +64,7 @@ The current provisional condition mapping is:
 | Innocent | Probe and Irrelevance amplitudes match; Target receives a response. |
 | Countermeasures | Knowing profile plus a seeded selection of Irrelevance pictures (one by default); every trial of a selected picture is elevated to a Probe-like amplitude. This is a simplified scenario, not a behavioral model. |
 | Inattentive | Probe, Irrelevance, and Target amplitudes are scaled down, weakening the attention-check response. |
-| Deliberate Probe Blinkers | Same neural response profile as Knowing; no blink artifact is generated. |
+| Deliberate Probe Blinkers | Same neural response profile as Knowing, plus extra blinks on about 60% of Probe pictures. The analysis does not know this label: more blinks on Probe than on Irrelevance pictures give an inconclusive result. |
 
 The default provisional model uses a 400 ms peak latency, 100 ms Gaussian width, 8 µV recognized/Target responses, 2 µV baseline responses, 0.5 µV trial amplitude standard deviation, and 0 ms latency jitter. Pz receives the largest configured gain, other brain channels receive smaller per-name gains, and eye channels receive none. These values exist to control reproducible test simulations; they are not claims about validated physiology.
 
@@ -98,13 +98,15 @@ A shared Recording/source contract and synthetic generation code exist, includin
 
 ### EOG regression and blink checks (IMPRINT-22/23/24)
 
-`processing/eog_regression.py` removes the eye signal from the brain channels when `analyze()` is given a calibration recording. `analysis/blink_check.py` checks whether the participant blinks more on Probe pictures, and `analyze()` always runs it. The rules, settings and limits are in [EOG_AND_BLINK_LOGIC.md](docs/EOG_AND_BLINK_LOGIC.md).
+`processing/eog_regression.py` removes the eye signal from the brain channels when `analyze()` is given a calibration recording. For a simulated session, `make_calibration(session, config)` creates one. `analysis/blink_check.py` checks whether the participant blinks more on Probe pictures, and `analyze()` always runs it. The rules, settings and limits are in [EOG_AND_BLINK_LOGIC.md](docs/EOG_AND_BLINK_LOGIC.md).
 
 ### Recognition decision (IMPRINT-19)
 
 `calculate_recognition_decision()` runs the pasted Task 19 probe-count, recording-quality, attention, per-item Irrelevance, and primary Probe-vs-Irrelevance bootstrap checks, after the blink check result that its caller passes in. It receives validated config, RNG, and seed from its caller to match the current bootstrap API. It has no RT check calls; those can be added separately later. The per-item Irrelevance check reports `PASSED`, `DETECTED`, or `INSUFFICIENT_DATA` (fewer than two items, or empty or non-finite measurements); only `DETECTED` sets `investigation_required`. The project still has no continuous-recording-to-decision orchestrator.
 
 ### Reaction-time event candidates (IMPRINT-25, Part 2)
+
+**Switched off:** `analysis/reaction_time.py` is commented out, so the checks described below cannot be used now. See [reenabling-checks.md](docs/guides/reenabling-checks.md).
 
 `analysis.reaction_time` provides a typed event-linked RT extraction contract separate from P300 recognition. It reports a candidate duration in milliseconds only when event order has exactly one stimulus awaiting response, exactly one subsequent response before the next stimulus, no unsupported event in between, and event row order agrees with available timestamps and sample indices. Timestamp differences are preferred when both event timestamps exist. If timestamps are absent, sample-index differences require an explicitly supplied positive sampling frequency; the synthetic default sampling rate is never assumed. Responses before the first stimulus, missing responses, multiple responses, invalid/non-chronological times, unknown response codes, metadata conflicts, and unmatched/ambiguous events remain explicit in link statuses or issues; invalid records never receive a candidate RT.
 
@@ -125,10 +127,12 @@ The saved 800-person rerun (`pipeline_runs/20261208T105236Z-b4938084/`) predates
 
 ### Run the reusable 600-participant workflow notebook
 
-Open `notebooks/Imprint_600_Participant_Reusable_Workflow.ipynb` and run its cells. It creates a new balanced cohort of 600 participants: 150 each KNOWS, DOES_NOT_KNOW, COUNTERMEASURES, and INATTENTIVE. It does not assign `DELIBERATE_PROBE_BLINKERS`; the synthetic generator does not create blink waveforms. The condition-independent 12 Hz Fz bursts remain only as an artifact-rejection stressor.
+Open `notebooks/Imprint_600_Participant_Reusable_Workflow.ipynb` and run its cells. It creates a new balanced cohort of 600 participants: 150 each KNOWS, DOES_NOT_KNOW, COUNTERMEASURES, and INATTENTIVE. It does not assign `DELIBERATE_PROBE_BLINKERS`, and it does not use the calibration recording. The condition-independent 12 Hz Fz bursts remain only as an artifact-rejection stressor.
 
 The notebook stores the cohort, checksummed compressed recordings, cache manifest, full participant reports, run records, and study/classification summaries under `notebooks/data/600_participant_workflow/`. It generates or reads one Recording at a time, never loads the cohort's EEG arrays together, and reruns analysis from disk on each run. Cache fingerprints include only recording-generation settings and a simulation revision, so analysis-only changes reuse the same EEG. Change the simulation revision when signal-generation logic changes. The KNOWS vs DOES_NOT_KNOW confusion metrics use 300 participants; COUNTERMEASURES and INATTENTIVE are summarized separately. The supplied recording-quality value remains `True`, not a signal-derived estimate.
 
 The 2026-12-11 `without_replacement` baseline run created 600 recordings (10.32 GiB) and analyzed all participants. In the 300-person binary subset, 16 outcomes were inconclusive; among 284 conclusive cases, TP 133, TN 106, FP 35, FN 10, accuracy 84.15%, precision 79.17%, sensitivity 93.01%, specificity 75.18%, F1 85.53%, and conclusive coverage 94.67%.
 
 The follow-up `with_replacement` run reused all 600 cached recordings. In the same binary subset, 28 outcomes were inconclusive; among 272 conclusive cases, TP 113, TN 119, FP 17, FN 23, accuracy 85.29%, precision 86.92%, sensitivity 83.09%, specificity 87.50%, false-positive rate 12.50%, false-negative rate 16.91%, F1 84.96%, and conclusive coverage 90.67%. Relative to the without-replacement run, this reduced false positives by 18 and increased false negatives by 13. This is a synthetic-only threshold tradeoff, not evidence of real-world accuracy or calibration. The effective configuration and metrics are saved under `notebooks/data/600_participant_workflow/pipeline_runs/20261211T035315Z-1d80314c/`.
+
+These runs are older than the simulated blinks and the lower simulated noise. The current results are in [DEMO_PLAN.md](docs/progress/DEMO_PLAN.md#accuracy-results).

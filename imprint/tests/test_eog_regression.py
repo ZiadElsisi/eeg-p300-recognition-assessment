@@ -5,8 +5,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from imprint.config import load_config
 from imprint.core import ChannelInfo, ChannelRole, EventLabel, Recording, StimulusEvent
-from imprint.processing.eog_regression import remove_eye_signal
+from imprint.processing import eog_regression
 
 # Volts reaching (Fz, Pz) for each volt at the horizontal and vertical eye channels.
 SLOPES = np.array([[0.10, 0.02], [0.30, 0.08]])
@@ -16,6 +17,11 @@ CHANNELS = (
     ChannelInfo("EYE_HORIZONTAL", ChannelRole.EYE),
     ChannelInfo("EYE_VERTICAL", ChannelRole.EYE),
 )
+
+
+
+def remove_eye_signal(recording, calibration):
+    return eog_regression.remove_eye_signal(recording, calibration, load_config().eog_regression)
 
 
 def make_recording(seed, recording_id, *, brain=0.0, offset=0.0, n_samples=1000, **metadata):
@@ -127,9 +133,19 @@ def test_refuses_a_session_with_a_dead_eye_channel():
 
 def test_refuses_too_few_calibration_samples():
     recording = make_recording(2, "session")
-    with pytest.raises(ValueError, match="too few samples"):
-        remove_eye_signal(recording, make_recording(1, "calibration", n_samples=3))
-    remove_eye_signal(recording, make_recording(1, "calibration", n_samples=4))
+    with pytest.raises(ValueError, match="too short"):
+        remove_eye_signal(recording, make_recording(1, "calibration", n_samples=20))
+
+
+def test_alpha_waves_in_the_eye_channels_are_not_mistaken_for_eye_signal():
+    calibration = make_recording(1, "calibration", n_samples=15000)
+    alpha = 50e-6 * np.sin(2 * np.pi * 10 * np.arange(15000) / 250)
+    calibration = replace(calibration, data=calibration.data + alpha)  # The same wave in every channel.
+    recording = make_recording(2, "session")
+
+    corrected = remove_eye_signal(recording, calibration)
+
+    assert np.ptp(corrected.data[:2], axis=1).max() < 0.05 * np.ptp(recording.data[:2], axis=1).min()
 
 
 @pytest.mark.parametrize("role", [ChannelRole.EYE, ChannelRole.BRAIN])

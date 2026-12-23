@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from imprint.config import BlinkCheckSettings, default_config_path, load_config
+from imprint.config import BlinkCheckSettings, EogRegressionSettings, SyntheticEyeSettings, default_config_path, load_config
 from imprint.data.synthetic import generate_recording_data
 
 
@@ -33,11 +33,32 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.blink_check == BlinkCheckSettings(
         channels=("EYE_VERTICAL",),
         blink_threshold_uv=100.0,
+        time_after_picture_ms=1000.0,
         window_ms=100.0,
         window_step_ms=25.0,
         minimum_trials=10,
         share_difference_threshold=0.10,
         significance_level=0.05,
+    )
+    assert config.eog_regression == EogRegressionSettings(learn_low_hz=0.5, learn_high_hz=6.0)
+    assert config.synthetic_eye == SyntheticEyeSettings(
+        blinks_per_minute=12.0,
+        blink_rate_spread=0.4,
+        blink_size_uv=200.0,
+        blink_size_sd_uv=40.0,
+        blink_duration_range_ms=(200.0, 400.0),
+        blink_delay_ms=600.0,
+        blink_delay_sd_ms=200.0,
+        blink_shares=(("Fz", 0.19), ("Cz", 0.10), ("Pz", 0.05), ("P3", 0.05), ("P4", 0.05), ("Oz", 0.02)),
+        deliberate_blink_chance=0.60,
+        deliberate_blink_delay_range_ms=(300.0, 600.0),
+        eye_movement_max_uv=30.0,
+        eye_movement_interval_s=3.0,
+        eye_movement_shares=(("Fz", 0.05), ("Cz", 0.03), ("Pz", 0.01), ("P3", -0.02), ("P4", 0.02), ("Oz", 0.0)),
+        calibration_duration_s=60.0,
+        calibration_blink_interval_s=2.0,
+        calibration_look_interval_s=1.0,
+        calibration_look_uv=180.0,
     )
     assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
     assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
@@ -93,7 +114,11 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"blink_check": {"channels": ["VEOG", "VEOG"]}}, "one or two different channel names"),
         ({"blink_check": {"blink_threshold_uv": 0}}, "blink_threshold_uv must be positive"),
         ({"blink_check": {"window_step_ms": 101}}, "window_step_ms must not exceed"),
-        ({"blink_check": {"window_ms": 301}}, "window_ms must not exceed session.picture_duration_ms"),
+        ({"eog_regression": {"learn_low_hz": 6}}, "learn_low_hz < learn_high_hz"),
+        ({"synthetic_eye": {"calibration_duration_s": 0}}, "calibration_duration_s must be positive"),
+        ({"blink_check": {"window_ms": 1001}}, "window_ms must not exceed blink_check.time_after_picture_ms"),
+        ({"blink_check": {"time_after_picture_ms": 0}}, "time_after_picture_ms must be positive"),
+        ({"blink_check": {"time_after_picture_ms": 2001}}, "must not exceed session.inter_picture_interval_min_seconds"),
         ({"blink_check": {"minimum_trials": 0}}, "minimum_trials must be a positive integer"),
         ({"blink_check": {"share_difference_threshold": 1.1}}, "share_difference_threshold must be between 0 and 1"),
         ({"blink_check": {"significance_level": 0}}, "significance_level must be above 0 and below 1"),
@@ -125,6 +150,51 @@ def test_unknown_configuration_settings_are_rejected():
 def test_invalid_synthetic_p300_settings_are_rejected(overrides, message):
     with pytest.raises(ValueError, match=message):
         load_config(overrides=overrides)
+
+
+@pytest.mark.parametrize(
+    "setting, value, message",
+    [
+        ("blinks_per_minute", -1, "blinks_per_minute must be non-negative"),
+        ("blink_rate_spread", -0.1, "blink_rate_spread must be non-negative"),
+        ("blink_size_uv", -1, "blink_size_uv must be non-negative"),
+        ("blink_size_sd_uv", -1, "blink_size_sd_uv must be non-negative"),
+        ("blink_duration_range_ms", [0, 400], "blink_duration_range_ms must be"),
+        ("blink_duration_range_ms", [400, 200], "blink_duration_range_ms must be"),
+        ("blink_duration_range_ms", [200], "blink_duration_range_ms must be"),
+        ("blink_delay_ms", -1, "blink_delay_ms must be non-negative"),
+        ("blink_delay_sd_ms", -1, "blink_delay_sd_ms must be non-negative"),
+        ("blink_shares", {"Pz": -0.1}, "blink_shares.Pz must be between 0 and 1"),
+        ("blink_shares", {"Pz": 1.1}, "blink_shares.Pz must be between 0 and 1"),
+        ("blink_shares", {"F7": 0.1}, "blink_shares must define each configured brain channel exactly once"),
+        ("deliberate_blink_chance", 1.1, "deliberate_blink_chance must be between 0 and 1"),
+        ("deliberate_blink_delay_range_ms", [600, 300], "deliberate_blink_delay_range_ms must be"),
+        ("deliberate_blink_delay_range_ms", [-1, 300], "deliberate_blink_delay_range_ms must be"),
+        ("eye_movement_max_uv", -1, "eye_movement_max_uv must be non-negative"),
+        ("eye_movement_interval_s", 0, "eye_movement_interval_s must be positive"),
+        ("eye_movement_shares", {"P3": -1.1}, "eye_movement_shares.P3 must be between -1 and 1"),
+        ("eye_movement_shares", {"F7": 0.1}, "eye_movement_shares must define each configured brain channel exactly once"),
+        ("mystery", 1, r"Unknown setting.*synthetic_eye"),
+    ],
+)
+def test_invalid_synthetic_eye_settings_are_rejected(setting, value, message):
+    with pytest.raises(ValueError, match=message):
+        load_config(overrides={"synthetic_eye": {setting: value}})
+
+
+def test_blinks_and_eye_movements_can_be_switched_off():
+    config = load_config(overrides={"synthetic_eye": {"blinks_per_minute": 0, "eye_movement_max_uv": 0}})
+
+    assert config.synthetic_eye.blinks_per_minute == 0
+    assert config.synthetic_eye.eye_movement_max_uv == 0
+
+
+def test_effective_config_serializes_synthetic_eye_settings():
+    effective = load_config().to_dict()["synthetic_eye"]
+
+    assert effective["blinks_per_minute"] == pytest.approx(12.0)
+    assert effective["blink_shares"]["Pz"] == pytest.approx(0.05)
+    assert effective["eye_movement_shares"]["P3"] == pytest.approx(-0.02)
 
 
 def test_effective_config_serializes_synthetic_p300_settings():

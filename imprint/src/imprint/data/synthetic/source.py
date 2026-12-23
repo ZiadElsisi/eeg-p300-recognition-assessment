@@ -13,7 +13,7 @@ from ...config.settings import ImprintConfig
 from ...core.events import StimulusEvent
 from ...core.interfaces import DataSource
 from ...core.randomness import RNGPlan, validate_seed
-from ...core.value_validation import validate_observable_text
+from ...core.value_validation import fraction, validate_observable_text
 from ...core.recording import ChannelInfo, ChannelRole, Recording
 from .generator import generate_recording_data
 from .p300_generation import P300ResponseProfile
@@ -36,6 +36,7 @@ class SyntheticDataSource(DataSource):
         recording_id: str  = None,
         seed: int  = None,
         p300_profile: P300ResponseProfile  = None,
+        extra_probe_blink_chance: float = 0.0,
     ) :
         if config is not None and not isinstance(config, ImprintConfig): ## Validates the type of the configuration if given
             raise TypeError("config must be an ImprintConfig")
@@ -63,6 +64,8 @@ class SyntheticDataSource(DataSource):
         self._participant_id = participant_id
         self._recording_id = recording_id
         self._p300_profile = p300_profile
+        ## Not saved in the metadata: it would show who blinks on purpose
+        self._extra_probe_blink_chance = fraction("extra_probe_blink_chance", extra_probe_blink_chance)
 
     def _channel_metadata(self) -> tuple[ChannelInfo, ...]:
         signal = self.config.signal
@@ -99,6 +102,7 @@ class SyntheticDataSource(DataSource):
             channels=channels,
             p300_profile=self._p300_profile,
             duration_s=duration_s,
+            extra_probe_blink_chance=self._extra_probe_blink_chance,
         )
         effective_config = config.to_dict()
         effective_config["synthetic"]["seed"] = self.seed
@@ -107,6 +111,7 @@ class SyntheticDataSource(DataSource):
         provenance = RNGPlan(self.seed, self._participant_id).provenance()
         metadata: dict[str, Any] = {
             "source_id": "synthetic",
+            "session_id": "session-1", ## Each simulated person has one session
             "generator": "synthetic EEG generator",
             "recording_duration_s": data.shape[1] / float(config.signal.sampling_rate),
             "recording_n_samples": data.shape[1],

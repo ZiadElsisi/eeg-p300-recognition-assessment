@@ -3,22 +3,22 @@
 **Audit date:** 2026-12-21
 **Audited revision:** HEAD 463c827 plus current worktree changes, including removal of `data/synthetic/events.py` and migration of its in-repository imports to `imprint.core.events`.
 **Scope:** `imprint/` only. Repository-root legacy workflow is excluded.
-**Method:** Checked task claims against source files, the connections between modules and a full test run on 2026-12-21. Tasks 22–24 were updated on 2026-12-23. Not every function was re-reviewed line by line.
+**Method:** Checked task claims against source files, the connections between modules and a full test run on 2026-12-21. Tasks 08 and 22–24 were updated on 2026-12-23. Not every function was re-reviewed line by line.
 
 ## Executive summary
 
 | Status | Count |
 |---|---:|
-| DONE | 24 |
+| DONE | 25 |
 | REGRESSED | 0 |
 | PARTIALLY DONE | 9 |
-| NOT DONE | 5 |
+| NOT DONE | 4 |
 | NOT VERIFIED | 0 |
 | **Total** | **38** |
 
-**Current implementation:** The active pipeline runs filtering, epoching, artifact rejection, baseline correction, P300 measurement, grouping and recognition. Reaction-time checks exist as standalone code but are not connected. The blink check and EOG regression were rebuilt and connected on 2026-12-23; regression runs only when a calibration recording is given. See [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md). Participant-report JSON export and the Irrelevance check's validation and status reporting were fixed on 2026-12-21.
+**Current implementation:** The active pipeline runs filtering, epoching, artifact rejection, baseline correction, P300 measurement, grouping and recognition. The reaction-time checks are commented out. The blink check and EOG regression were rebuilt and connected on 2026-12-23; regression runs only when a calibration recording is given. See [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md). Participant-report JSON export and the Irrelevance check's validation and status reporting were fixed on 2026-12-21.
 
-**Latest test run (2026-12-23):** full suite **489 passed, 10 skipped, 0 failed**. The skips cover the switched-off reaction-time integration, so the passing result says nothing about it.
+**Latest test run (2026-12-23):** full suite **486 passed, 0 skipped, 0 failed**. The reaction-time tests were deleted, so the passing result says nothing about those checks.
 
 "DONE" means the software exists, not that it is scientifically validated. All participant results so far are synthetic. The saved 800-person run (2026-12-08) predates the current pipeline and is historical evidence only.
 
@@ -33,7 +33,7 @@
 | 05 | Implement common source interface | **DONE** | `DataSource.load()` checks that adapters return a `Recording`. Synthetic source implements the contract; default configuration loads in the current worktree. |
 | 06 | Build synthetic signal generator | **DONE** | Background and optional event-locked P300 composition, schedule-derived duration, and cohort orchestration are implemented. The generator tests pass in the current suite. |
 | 07 | Add realistic EEG background and noise | **DONE** | Noise, alpha, line interference, and drift generators are implemented and tested. They remain approximate and lack spatial covariance/topography and a participant physiology model. |
-| 08 | Add blink and eye-artifact simulation | **NOT DONE** | No blink event generator, EOG artifact component, or blink simulation tests exist. |
+| 08 | Add blink and eye-artifact simulation | **DONE** | `eye_signals.py` adds ordinary blinks, sideways eye movements and the extra Probe blinks of deliberate blinkers to simulated sessions, and makes the calibration recording, with tests. The values are provisional. |
 | 09 | Add participant conditions and event labels | **DONE** | Evaluation-only cohort assignment, Probe/Irrelevance/Target events, schedule generation, and condition-to-response-profile mapping are implemented. `StimulusEvent` lives in `imprint.core.events`; the redundant synthetic event shim is removed. Response parameters remain provisional. |
 | 10 | Isolate ground truth | **DONE** | Truth is held in the evaluation cohort; production-facing recordings, events, identifiers, and metadata do not carry condition fields/labels, and condition-coded observable text is rejected. Tests cover metadata, channel/event/source IDs, and synthetic recording outputs. The boundary tests pass. Automated isolation coverage across persisted artifacts belongs to Task 33. |
 | 11 | Make generation reproducible | **DONE** | Named participant-scoped RNG streams exist for background, schedule, and P300; the current suite exercises these paths, plus the `recognition` stream. |
@@ -50,7 +50,7 @@
 | 22 | Implement EOG-based blink regression | **DONE** | Rebuilt on 2026-12-23 as `remove_eye_signal`. `analyze()` uses it when a calibration recording is given. Synthetic tests cover recovery, offsets, unchanged eye channels and refused calibrations. Real-data validation remains open; regression can remove genuine neural activity correlated with EOG. |
 | 23 | Implement category-adjusted blink ratio | **DONE** | Rebuilt on 2026-12-23 inside `check_blinks`, which counts blinks on Probe and Irrelevance pictures and reports the difference in share. The settings are provisional and there are no blink labels to validate against. |
 | 24 | Implement blink countermeasure check | **PARTIAL** | Rebuilt on 2026-12-23 as `check_blinks` and connected to the decision. Significance level 0.05, testing for more blinks on Probe, and a minimum of ten usable pictures per group are provisional and await protocol-owner approval. Review PDF of the earlier version: `imprint/reviews/TASK_24_25_REVIEW.pdf` (ignored; responsible person: Jasmine Mo'men). |
-| 25 | Implement additional deception checks | **PARTIAL** | The Part 1 dominant-Irrelevance comparison and Part 2 event-linked RT extraction, anomaly screen, and Initial RT Difference are implemented. Initial RT Difference remains provisional pending approval of grouping, correctness, threshold, and missing-data policies. Review PDF: `imprint/reviews/TASK_24_25_REVIEW.pdf` (ignored; responsible person: Jasmine Mo'men). |
+| 25 | Implement additional deception checks | **PARTIAL** | The Part 1 dominant-Irrelevance comparison and Part 2 event-linked RT extraction, anomaly screen, and Initial RT Difference were implemented, but the RT code is commented out and its tests were deleted on 2026-12-23. Initial RT Difference remains provisional pending approval of grouping, correctness, threshold, and missing-data policies. Review PDF: `imprint/reviews/TASK_24_25_REVIEW.pdf` (ignored; responsible person: Jasmine Mo'men). |
 | 26 | Integrate participant analysis pipeline | **PARTIAL** | `analysis/pipeline.py` composes filtering, epoching, artifact rejection, baseline correction, P300 measurement, grouping and recognition, and its active paths are tested. The blink check always runs; EOG regression runs when a calibration recording is given. Task 30 learned quality remains future work; the pipeline receives an upstream quality boolean. |
 | 27 | Generate participant report | **DONE** | `reporting/participant.py` implements JSON report generation and export, preserving unavailable values and excluding raw EEG and condition truth. Export crashed on a NumPy boolean until the 2026-12-21 fix; save and report-to-study tests now pass. |
 | 28 | Implement study-level evaluation | **DONE** | evaluation/study.py reports per-condition outcomes, coverage/missingness, confusion metrics and Wilson intervals. Focused tests: 15 passed. Scientific interpretation remains bounded by the specified binary conditions and provisional synthetic data. |
@@ -58,7 +58,7 @@
 | 30 | Implement ERP Core source adapter | **PARTIAL** | `ERPCoreSource` checks the BIDS files, channels and events and returns a volts-based `Recording` with Target events only. `load_source_stimuli()` exposes all 200 stimuli with their own ERP Core labels, so they never count as Probe or Irrelevance. MNE is optional: without it, SciPy reads the files. `tests/test_erp_core_source.py` covers the adapter. The raw dataset is not in the project, so there is no repeatable load check. This does not implement learned recording quality. |
 | 31 | Implement ERP Core evaluation transformation | **NOT DONE** | No proxy-label transformation or explicitly labeled output exists. |
 | 32 | Validate Cyton-compatible channel selection | **NOT DONE** | No validated board mapping or physical eye-channel mapping exists. |
-| 33 | Run synthetic end-to-end integration tests | **PARTIAL** | Current synthetic-to-recognition and report/study tests pass; reaction-time integration tests are skipped. Automated truth-isolation coverage across every persisted artifact remains incomplete. A positive blink model and real montage validation remain absent. |
+| 33 | Run synthetic end-to-end integration tests | **PARTIAL** | Current synthetic-to-recognition and report/study tests pass; reaction-time integration tests were deleted. Automated truth-isolation coverage across every persisted artifact remains incomplete. Simulated sessions now include blinks; real montage validation remains absent. |
 | 34 | Persist configuration and code provenance | **PARTIAL** | Recording metadata captures seed/RNG streams, effective config/digest, and generator provenance. `capture_code_revision` and `capture_software_versions` are parsed but have no effect, and analysis-result provenance is not implemented. |
 | 35 | Implement unit and regression tests | **PARTIAL** | Full suite: 489 passed, 10 skipped. The ERP Core inspector has no tests, and the skipped integrations need tests updated when re-enabled. |
 | 36 | Implement CLI | **NOT DONE** | CLI package contains only an initializer; no command or entry point exists. |
@@ -99,9 +99,9 @@ These describe earlier versions of the code, including failures since fixed.
 
 ## Highest-priority follow-ups
 
-1. Add simulated blinks and a calibration recording (Task 08), so that a full simulated session exercises Tasks 22–24. Decide whether to reconnect the reaction-time checks; re-enable their skipped tests and update the old calls when doing so.
+1. Decide whether to reconnect the reaction-time checks; restore their code and tests and update the old calls when doing so.
 2. Obtain protocol-owner decisions for Task 24 Fisher alpha/alternative/minimum-data policy and Task 25 RT trial/category/correctness/threshold/missing-data semantics.
-3. Validate Tasks 22–23 with a confirmed montage, real IMPRINT recordings and independent blink reference labels. Add blink/EOG simulation (Task 08) if required.
+3. Validate Tasks 22–23 with a confirmed montage, real IMPRINT recordings and independent blink reference labels.
 4. Add a reproducible ERP Core dataset-load check. Check the inspection report's wording about metadata-only participants.
 5. Then address learned quality, hardware/channel validation, the CLI and remaining provenance before final validation.
 

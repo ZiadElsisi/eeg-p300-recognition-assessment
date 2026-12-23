@@ -69,11 +69,18 @@ reaction_time_anomaly_response_policy = "include_all"
 # All PROVISIONAL, not approved by the protocol owner.
 channels = ["EYE_VERTICAL"]        # One eye channel, or two for first minus second.
 blink_threshold_uv = 100.0         # A larger change within one window counts as a blink.
+time_after_picture_ms = 1000.0     # Look for blinks this long after a picture appears; most come about 600 ms after it.
 window_ms = 100.0
 window_step_ms = 25.0
 minimum_trials = 10                # Usable Probe and Irrelevance pictures, each.
 share_difference_threshold = 0.10  # Probe blink share minus Irrelevance blink share.
 significance_level = 0.05          # Fisher's exact test.
+
+[eog_regression]
+# PROVISIONAL. Learn from the slow part of the calibration, where blinks are strong.
+# Faster brain waves, such as alpha (8-13 Hz), can be mistaken for eye signal.
+learn_low_hz = 0.5
+learn_high_hz = 6.0
 
 [countermeasure]
 irrelevance_comparison_threshold = 0.99
@@ -144,6 +151,43 @@ Pz = 1.00
 P3 = 0.50
 P4 = 0.50
 Oz = 0.40
+
+[synthetic_eye]
+# Simulated blinks and sideways eye movements. All values are PROVISIONAL.
+# Sources and reasons: docs/progress/DEMO_PLAN.md, "Eye signal values".
+blinks_per_minute = 12.0               # Average across people; 0 switches blinks off.
+blink_rate_spread = 0.4                # ASSUMPTION: how much the rate differs between people (log-normal SD).
+blink_size_uv = 200.0                  # Average peak in EYE_VERTICAL.
+blink_size_sd_uv = 40.0
+blink_duration_range_ms = [200.0, 400.0]
+blink_delay_ms = 600.0                 # Ordinary blinks start about this long after a picture appears.
+blink_delay_sd_ms = 200.0              # ASSUMPTION.
+deliberate_blink_chance = 0.60         # ASSUMPTION: deliberate blinkers also blink on this share of Probe pictures.
+deliberate_blink_delay_range_ms = [300.0, 600.0] # When those blinks start: during the P300.
+eye_movement_max_uv = 30.0             # Largest change in EYE_HORIZONTAL; 0 switches movements off.
+eye_movement_interval_s = 3.0          # ASSUMPTION: average time between two movements.
+calibration_duration_s = 60.0          # First half: repeated blinks. Second half: looking from side to side.
+calibration_blink_interval_s = 2.0     # ASSUMPTION: one blink every 2 s.
+calibration_look_interval_s = 1.0      # ASSUMPTION: change side every 1 s.
+calibration_look_uv = 180.0            # ASSUMPTION: change in EYE_HORIZONTAL from one side to the other.
+
+[synthetic_eye.blink_shares]
+# Share of the EYE_VERTICAL blink that reaches each brain channel.
+Fz = 0.19
+Cz = 0.10
+Pz = 0.05
+P3 = 0.05                              # ASSUMPTION: no published value found for P3, P4 and Oz.
+P4 = 0.05
+Oz = 0.02
+
+[synthetic_eye.eye_movement_shares]
+# Share of the EYE_HORIZONTAL signal. A negative share means the opposite direction.
+Fz = 0.05                              # ASSUMPTION: only Pz and Oz have published values.
+Cz = 0.03
+Pz = 0.01
+P3 = -0.02
+P4 = 0.02
+Oz = 0.0
 
 [reproducibility]
 default_seed = 42                # Existing generator seed; the sole default RNG seed.
