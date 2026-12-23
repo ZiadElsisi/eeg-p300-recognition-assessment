@@ -35,14 +35,6 @@ def test_equalized_groups_use_the_smaller_count_and_return_round_results():
     )
 
 
-def test_equalize_samples_must_remain_enabled_for_equal_count_bootstrap():
-    """Verify that the configuration rejects disabling equal-count
-       sampling, since it is required by the current bootstrap method.
-       """
-    with pytest.raises(ValueError, match="must be true"):
-        load_config(overrides={
-            "bootstrap": {"equalize_samples": False},
-        })
 def test_group_counts_stay_equal_when_equalize_samples_is_false():
     # The setting is accepted but not read: every round uses the smaller group's size.
     config = load_config(overrides={

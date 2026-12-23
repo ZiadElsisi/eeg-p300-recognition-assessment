@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Protocol
 
 import numpy as np
-from numpy.typing import NDArray
 
 from imprint.config.settings import ImprintConfig
 from imprint.core import ChannelInfo, ChannelRole, EventLabel, StimulusEvent
-from processing import EpochBatch
+from ..processing import EpochBatch
 
 ## DATA OBJECTS
 @dataclass(frozen=True)
@@ -116,7 +114,7 @@ def _validate_epochs(epochs: EpochBatch) -> None:
         raise P300InputError("epochs.times must use stimulus onset as time zero")
 
     rate = epochs.sampling_rate_hz
-    if not isinstance(rate,np.number) or not math.isfinite(float(rate)) or rate <= 0:
+    if isinstance(rate, bool) or not isinstance(rate, (int, float, np.number)) or not math.isfinite(float(rate)) or rate <= 0:
         raise P300InputError("epochs.sampling_rate_hz must be a positive finite number")
     rate = float(rate) # Converts rate into a floating-point number because we are going to use it in calculations.
     tolerance = max(1e-10, 1e-6 / rate) # 1e-10 is a minimum allowed tolerance, even if the rate created a smaller tolerance we won't take it so that the comparison doesn't become extremely strict.
@@ -152,8 +150,6 @@ def measure_p300(epochs: EpochBatch, config: ImprintConfig) -> P300MeasurementSe
     # validate inputs types
     if not isinstance(config, ImprintConfig):
         raise TypeError("config must be a validated ImprintConfig")
-    if not isinstance(epochs, EpochBatch):
-        raise TypeError("epochs must be a EpochBatch")
 
     # Run all required Validations on the epochs batch passed.
     _validate_epochs(epochs)
@@ -187,7 +183,7 @@ def measure_p300(epochs: EpochBatch, config: ImprintConfig) -> P300MeasurementSe
 
     selected = (times >= start_sec) & (times < end_sec) ## Checks if there are actually samples there
     if not selected.any():
-        raise P300InputError("configured P300 measurement window is not contained within epoch time coverage")
+        raise P300InputError("configured P300 measurement window contains no epoch samples")
 
     # EXTRACTING P300 MEASURE
     measurements: list[P300Measurement] = []
