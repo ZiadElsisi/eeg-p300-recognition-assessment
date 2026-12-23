@@ -18,6 +18,7 @@ from .settings import (
     AdditionalDeceptionChecksSettings,
     AttentionEvaluationSettings,
     ArtifactRejectionSettings,
+    BlinkCheckSettings,
     BootstrapSettings,
     CountermeasureSettings,
     EpochSettings,
@@ -81,7 +82,7 @@ def _build_config(data: object) -> ImprintConfig:
     root = _is_dict(data, "root")
     expected_sections = {
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
-        "bootstrap", "countermeasure", "attention_evaluation",
+        "bootstrap", "blink_check", "countermeasure", "attention_evaluation",
         "additional_deception_checks", "session",
         "synthetic", "synthetic_p300", "reproducibility", "evaluation", "reporting",
     }
@@ -156,6 +157,21 @@ def _build_config(data: object) -> ImprintConfig:
         comparison_groups=_as_tuple(_required(bootstrap_data, "bootstrap", "comparison_groups")),
         equalize_samples=_required(bootstrap_data, "bootstrap", "equalize_samples"),
         resampling_method=bootstrap_data.get("resampling_method"),
+    )
+
+    blink_data = _is_dict(root["blink_check"], "blink_check")
+    _reject_unknown_keys(blink_data, "blink_check", {
+        "channels", "blink_threshold_uv", "window_ms", "window_step_ms", "minimum_trials",
+        "share_difference_threshold", "significance_level",
+    })
+    blink_check = BlinkCheckSettings(
+        channels=_as_tuple(_required(blink_data, "blink_check", "channels")),
+        blink_threshold_uv=_required(blink_data, "blink_check", "blink_threshold_uv"),
+        window_ms=_required(blink_data, "blink_check", "window_ms"),
+        window_step_ms=_required(blink_data, "blink_check", "window_step_ms"),
+        minimum_trials=_required(blink_data, "blink_check", "minimum_trials"),
+        share_difference_threshold=_required(blink_data, "blink_check", "share_difference_threshold"),
+        significance_level=_required(blink_data, "blink_check", "significance_level"),
     )
 
     countermeasure_data = _is_dict(root["countermeasure"], "countermeasure")
@@ -309,6 +325,7 @@ def _build_config(data: object) -> ImprintConfig:
         artifact_rejection=artifact_rejection,
         p300=p300,
         bootstrap=bootstrap,
+        blink_check=blink_check,
         countermeasure=countermeasure,
         attention_evaluation=attention_evaluation,
         additional_deception_checks=additional_deception_checks,

@@ -65,6 +65,16 @@ reaction_time_anomaly_minimum_valid_trials = 3
 # `include_all` retains correct, incorrect, and unknown-correctness responses.
 reaction_time_anomaly_response_policy = "include_all"
 
+[blink_check]
+# All PROVISIONAL, not approved by the protocol owner.
+channels = ["EYE_VERTICAL"]        # One eye channel, or two for first minus second.
+blink_threshold_uv = 100.0         # A larger change within one window counts as a blink.
+window_ms = 100.0
+window_step_ms = 25.0
+minimum_trials = 10                # Usable Probe and Irrelevance pictures, each.
+share_difference_threshold = 0.10  # Probe blink share minus Irrelevance blink share.
+significance_level = 0.05          # Fisher's exact test.
+
 [countermeasure]
 irrelevance_comparison_threshold = 0.99
 reaction_time_difference_threshold_ms = 50.0

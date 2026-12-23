@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from imprint.config import default_config_path, load_config
+from imprint.config import BlinkCheckSettings, default_config_path, load_config
 from imprint.data.synthetic import generate_recording_data
 
 
@@ -30,6 +30,15 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.bootstrap.iterations == 1000
     assert config.bootstrap.minimum_probe_epochs == 10
     assert config.bootstrap.recognition_threshold == pytest.approx(0.90)
+    assert config.blink_check == BlinkCheckSettings(
+        channels=("EYE_VERTICAL",),
+        blink_threshold_uv=100.0,
+        window_ms=100.0,
+        window_step_ms=25.0,
+        minimum_trials=10,
+        share_difference_threshold=0.10,
+        significance_level=0.05,
+    )
     assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
     assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
     assert config.additional_deception_checks.reaction_time_anomaly_modified_z_cutoff == pytest.approx(3.5)
@@ -80,6 +89,14 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"additional_deception_checks": {"reaction_time_anomaly_modified_z_cutoff": 0.0}}, "reaction_time_anomaly_modified_z_cutoff must be positive"),
         ({"additional_deception_checks": {"reaction_time_anomaly_minimum_valid_trials": 0}}, "reaction_time_anomaly_minimum_valid_trials must be a positive integer"),
         ({"countermeasure": {"reaction_time_difference_minimum_valid_trials": 0}}, "reaction_time_difference_minimum_valid_trials must be a positive integer"),
+        ({"blink_check": {"channels": []}}, "one or two different channel names"),
+        ({"blink_check": {"channels": ["VEOG", "VEOG"]}}, "one or two different channel names"),
+        ({"blink_check": {"blink_threshold_uv": 0}}, "blink_threshold_uv must be positive"),
+        ({"blink_check": {"window_step_ms": 101}}, "window_step_ms must not exceed"),
+        ({"blink_check": {"window_ms": 301}}, "window_ms must not exceed session.picture_duration_ms"),
+        ({"blink_check": {"minimum_trials": 0}}, "minimum_trials must be a positive integer"),
+        ({"blink_check": {"share_difference_threshold": 1.1}}, "share_difference_threshold must be between 0 and 1"),
+        ({"blink_check": {"significance_level": 0}}, "significance_level must be above 0 and below 1"),
         ({"session": {"inter_picture_interval_min_seconds": 4.0}}, "no greater than its maximum"),
         ({"session": {"block_count": 7}}, "must divide evenly into block_count"),
     ],
