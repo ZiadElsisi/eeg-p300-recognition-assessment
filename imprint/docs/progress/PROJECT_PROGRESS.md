@@ -23,11 +23,12 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | Recognition: Probe count, quality, attention, Irrelevance and main bootstrap checks | Working in the pipeline |
 | Participant JSON report and study evaluation | Working |
 | Reaction-time checks | Code exists, but the pipeline does not use them |
-| EOG regression and blink checks | Removed, to be rebuilt from [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
+| Blink check | Working in the pipeline; see [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
+| EOG regression | Working in the pipeline when a calibration recording is given; the simulator does not make one yet |
 | ERP Core P3 source adapter | Written and tested; the raw dataset is not in the project |
 | Command line, hardware input, learned recording quality, blink simulation | Not started |
 
-**Latest test run (2026-12-23):** 438 passed, 10 skipped, 0 failed. The skipped tests cover the reaction-time checks, which are switched off.
+**Latest test run (2026-12-23):** 489 passed, 10 skipped, 0 failed. The skipped tests cover the reaction-time checks, which are switched off.
 
 **Results so far are synthetic only.** The latest 600-participant run (2026-12-11, sampling with replacement) reached 85.29% accuracy over 272 conclusive Knows / Does-not-know participants, with 28 inconclusive. It does not show how Imprint performs on real EEG. The full figures are in the changelog.
 
@@ -73,7 +74,8 @@ flowchart LR
 - Nothing has been validated on real Imprint recordings.
 - The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, and no blink simulation.
 - The pipeline is told whether recording quality is acceptable; it does not work it out.
-- Eye blinks are neither corrected nor checked at the moment. The physical eye channels, their polarity and blink labels are unknown.
+- The blink check and EOG regression are untested on real Imprint recordings, and all `[blink_check]` settings are provisional. The physical eye channels, their polarity and blink labels are unknown.
+- Regression can remove real brain activity that resembles the eye signal.
 - Reaction-time rules are proposals awaiting approval from the protocol owner.
 
 **Software**
@@ -93,12 +95,11 @@ This is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AUDIT.
 
 | Work | What it needs |
 |---|---|
-| Rebuild EOG regression and the blink checks (Tasks 22–24) | An agreed structure; the logic is in [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
 | Decide whether to reconnect the reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Validate blink ratios (Task 23) | EOG montage, reference and polarity; blind-labelled Imprint recordings; one rule for Probe and Irrelevance |
-| Approve the blink countermeasure policy (Task 24) | Protocol approval of the provisional significance level, direction and minimum trials |
 | Approve the reaction-time rules (Task 25) | Trial choice, correctness, thresholds, missing data and the effect on the decision; then real response data |
-| Add blink and eye-artifact simulation (Task 08) | Timing, amplitudes and eye-channel behaviour |
+| Add simulated blinks and a calibration recording (Task 08) | Timing, amplitudes and eye-channel behaviour. Without them, no simulated session exercises the blink check or EOG regression |
+| Approve the blink check settings (Task 24) | Protocol approval of the values in `[blink_check]` |
 | Finish checking the ERP Core adapter (Task 30) | A repeatable load check with the real dataset |
 | Add recording-quality assessment (Task 30) | Blind quality labels and a model validated by participant. Do not train it on conditions or recognition results |
 | Extend artifact-rejection tests (Task 35) | Exact-threshold and channel-selection cases |

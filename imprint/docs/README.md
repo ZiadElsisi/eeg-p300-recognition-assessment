@@ -5,7 +5,7 @@
 | [Imprint README](../README.md) | Installing, testing and configuring Imprint |
 | [API_REFERENCE.md](API_REFERENCE.md) | Every module and what each API does |
 | [Imprint_System_Architecture_IMPRINT-02.md](Imprint_System_Architecture_IMPRINT-02.md) | The original architecture specification (Task 02) |
-| [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md) | The EOG regression and blink logic, and the draft design for rebuilding it; not in the code now |
+| [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md) | How the eye signal is removed and how blinks affect the decision |
 | [guides/reenabling-checks.md](guides/reenabling-checks.md) | Turning the switched-off checks back on |
 | [progress/PROJECT_PROGRESS.md](progress/PROJECT_PROGRESS.md) | Current status, design rules, limitations and next work |
 | [progress/CHANGELOG.md](progress/CHANGELOG.md) | What changed and when, and past test runs |

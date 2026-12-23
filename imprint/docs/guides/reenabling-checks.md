@@ -1,7 +1,6 @@
 # Re-enabling the reaction-time checks
 
-The reaction-time checks have code and tests but are not connected. The EOG regression and blink code
-was removed; its logic is in [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md).
+The reaction-time checks have code and tests but are not connected.
 The last commit with the reaction-time integration is `463c827^`:
 
 ```bash
