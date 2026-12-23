@@ -47,9 +47,6 @@ def analysis_result():
             "bootstrap": {
                 "iterations": 40,
             },
-            "blink_correction": {
-                "eog_blink_channel_names": ["EOG"],
-            },
         }
     )
 
@@ -141,7 +138,6 @@ def test_generate_participant_report(analysis_result):
     assert report["participant_id"] == "P001"
 
     assert report["recording_quality"] is True
-    assert report["eog_regression_applied"] is None
 
     recognition = report["recognition"]
 
@@ -227,38 +223,6 @@ def test_report_contains_artifact_rejection(analysis_result):
     assert "data" not in artifact
 
 
-@pytest.mark.skip(reason="Blink checks are switched off in the pipeline and recognition.")
-def test_report_contains_blink_analysis(analysis_result):
-    report = generate_participant_report(analysis_result)
-
-    blink = report["blink_analysis"]
-
-    assert blink is not None
-
-    categories = {
-        item["category"]: item
-        for item in blink["categories"]
-    }
-
-    probe = categories[EventLabel.PROBE.value]
-    irrelevant = categories[EventLabel.IRRELEVANCE.value]
-
-    assert probe["eligible_epochs"] == 10
-    assert irrelevant["eligible_epochs"] == 21
-
-    assert probe["blink_proportion"] == 0.0
-    assert irrelevant["blink_proportion"] == 0.0
-
-    assert blink[
-        "probe_minus_irrelevance_difference"
-    ] == 0.0
-
-    countermeasure = report["blink_countermeasure"]
-
-    assert countermeasure is not None
-    assert countermeasure["status"] == "not_triggered"
-
-
 def test_report_preserves_unavailable_results():
     result = ParticipantAnalysisResult(
         participant_id="P001",
@@ -281,7 +245,6 @@ def test_report_preserves_unavailable_results():
     report = generate_participant_report(result)
 
     assert report["recording_quality"] is None
-    assert report["eog_regression_applied"] is None
 
     assert report["recognition"]["decision"] is None
     assert report["recognition"]["recognition_rate"] is None
@@ -291,8 +254,6 @@ def test_report_preserves_unavailable_results():
     ] is None
 
     assert report["artifact_rejection"] is None
-    assert report["blink_analysis"] is None
-    assert report["blink_countermeasure"] is None
 
     assert report["p300"]["valid_measurement_count"] == 0
 

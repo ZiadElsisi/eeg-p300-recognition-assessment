@@ -5,13 +5,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .p300 import P300MeasurementSet
-from .blink import BlinkRatioResult
 from ..processing.artifact_rejection import ArtifactRejectionResult
 
 if TYPE_CHECKING:
-    from imprint.analysis.blink_countermeasure import (
-        BlinkCountermeasureResult,
-    )
     from imprint.analysis.reaction_time import (
         InitialReactionTimeDifferenceResult,
         ReactionTimeAnomalyResult,
@@ -80,7 +76,6 @@ class RecognitionResult:
     recognition_rate: float | None
     total_rounds: int | None
     threshold: float | None
-    blink_countermeasure_result: BlinkCountermeasureResult | None = None
     reaction_time_anomaly_result: ReactionTimeAnomalyResult | None = None
     initial_reaction_time_difference_result: InitialReactionTimeDifferenceResult | None = None
 
@@ -94,8 +89,6 @@ class ParticipantAnalysisResult:
     recognition: RecognitionResult
 
     artifact_rejection: ArtifactRejectionResult | None = None
-    blink_ratio_result: BlinkRatioResult | None = None
-    eog_regression_applied: bool | None = None
     recording_quality: bool | None = None
 
     def __post_init__(self) -> None:
@@ -127,13 +120,6 @@ class ParticipantAnalysisResult:
                 if rejected.event.participant_id != self.participant_id:
                     raise ValueError(
                         "Rejected epoch belongs to a different participant."
-                    )
-
-        if self.blink_ratio_result is not None:
-            for item in self.blink_ratio_result.event_results:
-                if item.event.participant_id != self.participant_id:
-                    raise ValueError(
-                        "Blink result belongs to a different participant."
                     )
 
     @property

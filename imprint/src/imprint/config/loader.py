@@ -18,7 +18,6 @@ from .settings import (
     AdditionalDeceptionChecksSettings,
     AttentionEvaluationSettings,
     ArtifactRejectionSettings,
-    BlinkCorrectionSettings,
     BootstrapSettings,
     CountermeasureSettings,
     EpochSettings,
@@ -82,7 +81,7 @@ def _build_config(data: object) -> ImprintConfig:
     root = _is_dict(data, "root")
     expected_sections = {
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
-        "bootstrap", "blink_correction", "countermeasure", "attention_evaluation",
+        "bootstrap", "countermeasure", "attention_evaluation",
         "additional_deception_checks", "session",
         "synthetic", "synthetic_p300", "reproducibility", "evaluation", "reporting",
     }
@@ -157,29 +156,6 @@ def _build_config(data: object) -> ImprintConfig:
         comparison_groups=_as_tuple(_required(bootstrap_data, "bootstrap", "comparison_groups")),
         equalize_samples=_required(bootstrap_data, "bootstrap", "equalize_samples"),
         resampling_method=bootstrap_data.get("resampling_method"),
-    )
-
-    blink_data = _is_dict(root["blink_correction"], "blink_correction")
-    _reject_unknown_keys(blink_data, "blink_correction", {
-        "method", "use_eye_channels", "compare_probe_irrelevance", "blink_ratio_difference_threshold",
-        "require_significant_fisher_test", "remove_category_average_response", "fisher_significance_level",
-        "fisher_test_alternative",
-        "eog_blink_channel_names", "eog_blink_peak_to_peak_threshold_uv",
-        "eog_blink_window_duration_ms", "eog_blink_window_step_ms",
-    })
-    blink_correction = BlinkCorrectionSettings(
-        method=_required(blink_data, "blink_correction", "method"),
-        use_eye_channels=_required(blink_data, "blink_correction", "use_eye_channels"),
-        compare_probe_irrelevance=_required(blink_data, "blink_correction", "compare_probe_irrelevance"),
-        blink_ratio_difference_threshold=_required(blink_data, "blink_correction", "blink_ratio_difference_threshold"),
-        require_significant_fisher_test=_required(blink_data, "blink_correction", "require_significant_fisher_test"),
-        remove_category_average_response=_required(blink_data, "blink_correction", "remove_category_average_response"),
-        fisher_significance_level=blink_data.get("fisher_significance_level"),
-        fisher_test_alternative=blink_data.get("fisher_test_alternative"),
-        eog_blink_channel_names=_as_tuple(blink_data.get("eog_blink_channel_names")),
-        eog_blink_peak_to_peak_threshold_uv=blink_data.get("eog_blink_peak_to_peak_threshold_uv", 100.0),
-        eog_blink_window_duration_ms=blink_data.get("eog_blink_window_duration_ms", 100.0),
-        eog_blink_window_step_ms=blink_data.get("eog_blink_window_step_ms", 25.0),
     )
 
     countermeasure_data = _is_dict(root["countermeasure"], "countermeasure")
@@ -333,7 +309,6 @@ def _build_config(data: object) -> ImprintConfig:
         artifact_rejection=artifact_rejection,
         p300=p300,
         bootstrap=bootstrap,
-        blink_correction=blink_correction,
         countermeasure=countermeasure,
         attention_evaluation=attention_evaluation,
         additional_deception_checks=additional_deception_checks,

@@ -105,16 +105,9 @@ class SyntheticDataSource(DataSource):
         effective_config["reproducibility"]["default_seed"] = self.seed
         config_json = json.dumps(effective_config, sort_keys=True, separators=(",", ":"))
         provenance = RNGPlan(self.seed, self._participant_id).provenance()
-        if config.signal.eye_channels is None or "EYE_VERTICAL" in config.signal.eye_channels:
-            eog_blink_channel_names = ("EYE_VERTICAL",)
-        else:
-            # Custom eye names do not specify which trace is vertical. Leave
-            # the montage unresolved unless blink_correction names it.
-            eog_blink_channel_names = None
         metadata: dict[str, Any] = {
             "source_id": "synthetic",
             "generator": "synthetic EEG generator",
-            "signal": {"eog_blink_channel_names": eog_blink_channel_names},
             "recording_duration_s": data.shape[1] / float(config.signal.sampling_rate),
             "recording_n_samples": data.shape[1],
             "recording_duration_source": "event_schedule" if self._events else "standalone_config",

@@ -1,4 +1,3 @@
-from imprint.analysis.blink import BlinkRatioResult, CategoryBlinkRatio
 from imprint.analysis.reaction_time import (
     ReactionTimeEvent,
     ReactionTimeEventKind,
@@ -16,28 +15,6 @@ import pytest
 pytestmark = pytest.mark.skip(
     reason="Reaction-time checks are not connected to recognition."
 )
-
-
-def _blink_result():
-    categories = tuple(
-        CategoryBlinkRatio(
-            category=category,
-            blink_positive_epochs=0,
-            blink_negative_epochs=10,
-            unusable_epochs=0,
-            eligible_epochs=10,
-            blink_proportion=0.0,
-        )
-        for category in (EventLabel.PROBE, EventLabel.IRRELEVANCE, EventLabel.TARGET)
-    )
-    return BlinkRatioResult(
-        event_results=(),
-        categories=categories,
-        probe_minus_irrelevance_difference=0.0,
-        absolute_probe_irrelevance_difference=0.0,
-        threshold_uv=100.0,
-        ratio_difference_threshold=0.10,
-    )
 
 
 def _rt_extraction(values_ms):
@@ -86,7 +63,6 @@ def _recognition(
         config=config or load_config(),
         rng=np.random.default_rng(402),
         seed=402,
-        blink_ratio_result=_blink_result(),
         reaction_time_extraction=reaction_time_extraction,
         participant_id=participant_id,
     )

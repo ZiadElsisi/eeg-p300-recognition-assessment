@@ -9,7 +9,7 @@
 | What each module and API does | [API_REFERENCE.md](../API_REFERENCE.md) |
 | Status of the 38 tasks | [TASK_AUDIT.md](TASK_AUDIT.md) |
 | What changed and when, and past test runs | [CHANGELOG.md](CHANGELOG.md) |
-| Turning switched-off checks back on | [reenabling-checks.md](../guides/reenabling-checks.md) |
+| Turning the reaction-time checks back on | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Installing and configuring | [Imprint README](../../README.md) |
 
 ## Current status
@@ -22,11 +22,12 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | Filtering, epoching, artifact rejection, baseline, P300 measurement | Working in the pipeline |
 | Recognition: Probe count, quality, attention, Irrelevance and main bootstrap checks | Working in the pipeline |
 | Participant JSON report and study evaluation | Working |
-| EOG regression, blink checks, reaction-time checks | Code exists, but the pipeline does not use them |
+| Reaction-time checks | Code exists, but the pipeline does not use them |
+| EOG regression and blink checks | Removed, to be rebuilt from [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
 | ERP Core P3 source adapter | Written and tested; the raw dataset is not in the project |
 | Command line, hardware input, learned recording quality, blink simulation | Not started |
 
-**Latest test run (2026-12-23):** 508 passed, 22 skipped, 0 failed. The skipped tests cover the blink (10), reaction-time (10) and EOG (2) features that are switched off.
+**Latest test run (2026-12-23):** 438 passed, 10 skipped, 0 failed. The skipped tests cover the reaction-time checks, which are switched off.
 
 **Results so far are synthetic only.** The latest 600-participant run (2026-12-11, sampling with replacement) reached 85.29% accuracy over 272 conclusive Knows / Does-not-know participants, with 28 inconclusive. It does not show how Imprint performs on real EEG. The full figures are in the changelog.
 
@@ -72,8 +73,7 @@ flowchart LR
 - Nothing has been validated on real Imprint recordings.
 - The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, and no blink simulation.
 - The pipeline is told whether recording quality is acceptable; it does not work it out.
-- Blink detector settings (100 ms window, 25 ms step, above 100 µV) are preliminary. The EOG montage, polarity and reference labels are unknown.
-- The Fisher test's significance level (0.05), direction (`greater`) and minimum of ten eligible trials per group are provisional and need protocol approval.
+- Eye blinks are neither corrected nor checked at the moment. The physical eye channels, their polarity and blink labels are unknown.
 - Reaction-time rules are proposals awaiting approval from the protocol owner.
 
 **Software**
@@ -93,7 +93,8 @@ This is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AUDIT.
 
 | Work | What it needs |
 |---|---|
-| Decide whether to reconnect the blink, EOG and reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
+| Rebuild EOG regression and the blink checks (Tasks 22–24) | An agreed structure; the logic is in [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
+| Decide whether to reconnect the reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Validate blink ratios (Task 23) | EOG montage, reference and polarity; blind-labelled Imprint recordings; one rule for Probe and Irrelevance |
 | Approve the blink countermeasure policy (Task 24) | Protocol approval of the provisional significance level, direction and minimum trials |
 | Approve the reaction-time rules (Task 25) | Trial choice, correctness, thresholds, missing data and the effect on the decision; then real response data |

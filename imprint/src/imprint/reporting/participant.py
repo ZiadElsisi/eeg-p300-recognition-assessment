@@ -72,10 +72,6 @@ def generate_participant_report(
 
         "recording_quality": result.recording_quality,
 
-        "eog_regression_applied": (
-            result.eog_regression_applied
-        ),
-
         "recognition": {
             "decision": _to_json_value(
                 recognition.result
@@ -108,14 +104,6 @@ def generate_participant_report(
         },
 
         "artifact_rejection": artifact_report,
-
-        "blink_analysis": _to_json_value(
-            result.blink_ratio_result
-        ),
-
-        "blink_countermeasure": _to_json_value(
-            recognition.blink_countermeasure_result
-        ),
     }
 
     return report

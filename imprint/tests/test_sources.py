@@ -65,7 +65,6 @@ def test_synthetic_source_loads_configured_recording():
     assert all(ch.role is ChannelRole.EYE for ch in recording.channels[6:])
     assert recording.events == ()
     assert "condition" not in recording.metadata
-    assert recording.metadata["signal"]["eog_blink_channel_names"] == ("EYE_VERTICAL",)
 
 
 def test_synthetic_source_reproducibility_and_configured_shape():

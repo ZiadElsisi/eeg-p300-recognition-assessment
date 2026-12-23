@@ -30,13 +30,6 @@ def test_default_toml_loads_all_sections_and_approved_values():
     assert config.bootstrap.iterations == 1000
     assert config.bootstrap.minimum_probe_epochs == 10
     assert config.bootstrap.recognition_threshold == pytest.approx(0.90)
-    assert config.blink_correction.blink_ratio_difference_threshold == pytest.approx(0.10)
-    assert config.blink_correction.fisher_significance_level == pytest.approx(0.05)
-    assert config.blink_correction.fisher_test_alternative == "greater"
-    assert config.blink_correction.eog_blink_channel_names is None
-    assert config.blink_correction.eog_blink_peak_to_peak_threshold_uv == pytest.approx(100.0)
-    assert config.blink_correction.eog_blink_window_duration_ms == pytest.approx(100.0)
-    assert config.blink_correction.eog_blink_window_step_ms == pytest.approx(25.0)
     assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
     assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
     assert config.additional_deception_checks.reaction_time_anomaly_modified_z_cutoff == pytest.approx(3.5)
@@ -87,9 +80,6 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"additional_deception_checks": {"reaction_time_anomaly_modified_z_cutoff": 0.0}}, "reaction_time_anomaly_modified_z_cutoff must be positive"),
         ({"additional_deception_checks": {"reaction_time_anomaly_minimum_valid_trials": 0}}, "reaction_time_anomaly_minimum_valid_trials must be a positive integer"),
         ({"countermeasure": {"reaction_time_difference_minimum_valid_trials": 0}}, "reaction_time_difference_minimum_valid_trials must be a positive integer"),
-        ({"blink_correction": {"eog_blink_peak_to_peak_threshold_uv": 0}}, "threshold_uv must be positive"),
-        ({"blink_correction": {"eog_blink_window_step_ms": 101}}, "must not exceed"),
-        ({"blink_correction": {"eog_blink_window_duration_ms": 301}}, "fit within the stimulus"),
         ({"session": {"inter_picture_interval_min_seconds": 4.0}}, "no greater than its maximum"),
         ({"session": {"block_count": 7}}, "must divide evenly into block_count"),
     ],

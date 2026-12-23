@@ -475,7 +475,6 @@ class ERPCoreSource(DataSource):
                 "n_eeg_channels": len(EXPECTED_EEG_CHANNELS),
                 "n_eog_channels": len(EXPECTED_EOG_CHANNELS),
                 "eog_channels": EXPECTED_EOG_CHANNELS,
-                "eog_blink_channel_names": ("VEOG_lower", "FP2"),
             },
             "events": {
                 "mapping": self._mapping.name,

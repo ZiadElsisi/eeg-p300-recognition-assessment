@@ -38,7 +38,9 @@ Recording (volts, channels × samples)
 
 The values above are the defaults in `imprint/configs/default.toml`.
 
-**Present in the code but not run by the pipeline:** EOG regression, blink detection and blink ratios, the blink countermeasure check, and both reaction-time checks. See [reenabling-checks.md](guides/reenabling-checks.md).
+**Present in the code but not run by the pipeline:** both reaction-time checks. See [reenabling-checks.md](guides/reenabling-checks.md).
+
+**Removed, to be rebuilt:** EOG regression, blink detection and the blink check. See [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md).
 
 ---
 
@@ -73,7 +75,6 @@ The package also re-exports `load_config`, `default_config_path` and every setti
 | `ArtifactRejectionSettings` | `[artifact_rejection]` | Peak-to-peak threshold (µV), brain-channels-only flag, whether a fully rejected recording is inconclusive. |
 | `P300Settings` | `[p300]` | Channel and window (ms). Only `mean_amplitude` is supported. |
 | `BootstrapSettings` | `[bootstrap]` | Iterations, recognition threshold, minimum Probe epochs, `with_replacement` (default) or `without_replacement`. |
-| `BlinkCorrectionSettings` | `[blink_correction]` | Regression method, Fisher test settings, blink detector channel, threshold and window. |
 | `CountermeasureSettings` | `[countermeasure]` | Irrelevance comparison threshold and the reaction-time difference rule (50 ms, minimum trials). |
 | `AttentionEvaluationSettings` | `[attention_evaluation]` | Attention threshold (0–1). |
 | `AdditionalDeceptionChecksSettings` | `[additional_deception_checks]` | Irrelevance-vs-Irrelevance threshold and reaction-time anomaly settings. |
@@ -174,26 +175,6 @@ Signal operations. Each returns new objects and leaves its input unchanged.
 |---|---|
 | `BaselineCorrection(config: EpochSettings)` / `.transform(epochs) -> EpochBatch` | For each epoch and channel, subtracts the mean of the baseline interval from the whole epoch. |
 
-### `processing/eog_regression.py` (not used by the pipeline)
-
-Removes eye-movement contamination from brain channels by linear regression.
-
-| API | What it does |
-|---|---|
-| `EOGRegression.fit(calibration_recording, *, config) -> EOGRegression` | Least-squares slopes from eye channels to brain channels on calibration data. Raises `EOGRegressionUnavailable` if EOG is disabled, channels are missing or constant, samples are too few, or the fit is ill-conditioned. |
-| `.transform(recording, *, allow_calibration_recording=False) -> Recording` | Subtracts the predicted eye contribution from brain channels. Participant, session, channel layout and rate must match the calibration. Applying it to the calibration data itself needs the opt-in flag. |
-| `EOGRegressionUnavailable` | Error meaning correction cannot be done for this data. |
-
-Internal: `_identity`, `_indices`, `_signals`.
-
-### `processing/blink_detection.py` (not used by the pipeline)
-
-| API | What it does |
-|---|---|
-| `BlinkStatus` | `POSITIVE`, `NEGATIVE`, `UNUSABLE`. |
-| `detect_blink_epoch(eog_epoch_volts, *, sampling_rate_hz, epoch_start_ms=0.0, test_start_ms, test_end_ms, window_duration_ms, window_step_ms, threshold_uv) -> BlinkEpochDetection` | Slides a window over one EOG trace. A blink is found if the largest peak-to-peak value is above `threshold_uv`. Empty, non-finite or too-short input is `UNUSABLE`, not negative. |
-| `BlinkEpochDetection` | Status, largest value (µV), windows checked, reason. |
-
 ---
 
 ## analysis
@@ -202,11 +183,9 @@ Internal: `_identity`, `_indices`, `_signals`.
 
 | Method | What it does |
 |---|---|
-| `analyze(recording, *, participant_id, recording_quality, calibration_recording=None) -> ParticipantAnalysisResult` | **The main entry point.** Runs the whole chain. Returns `INCONCLUSIVE` without running a bootstrap if every epoch was rejected, a group is empty or there are fewer than two Irrelevance items. `calibration_recording` is ignored. |
-| `preprocess(recording, *, calibration_recording=None) -> ArtifactRejectionResult` | Filter, epoch, reject. |
-| `measure(recording, *, calibration_recording=None) -> P300MeasurementSet` | `preprocess`, then baseline correction and P300 measurement. |
-| `run_blink_detection(recording)`, `run_erp_core_blink_detection(recording, events)` | Blink detection alone. Without a usable eye channel, `run_blink_detection` marks every trial unusable. Not called by `analyze`. |
-| `apply_eog_regression(recording, *, calibration_recording=None) -> Recording` | Fits on the calibration recording and corrects the brain channels; returns the input unchanged without one. Not called by `analyze`. |
+| `analyze(recording, *, participant_id, recording_quality) -> ParticipantAnalysisResult` | **The main entry point.** Runs the whole chain. Returns `INCONCLUSIVE` without running a bootstrap if every epoch was rejected, a group is empty or there are fewer than two Irrelevance items. |
+| `preprocess(recording) -> ArtifactRejectionResult` | Filter, epoch, reject. |
+| `measure(recording) -> P300MeasurementSet` | `preprocess`, then baseline correction and P300 measurement. |
 | `prepare_amplitudes(measurements)` | Calls `data_preparation`. |
 | `run_recognition(probe, irrelevant, irrelevant_dict, target, recording_quality, *, participant_id) -> RecognitionResult` | Calls `calculate_recognition_decision` with a participant-specific random stream. |
 | `run_primary_bootstrap(probe, irrelevant, *, participant_id) -> BootstrapResult \| None` | Probe-vs-Irrelevance bootstrap alone; `None` if data is insufficient. Not called by `analyze`. |
@@ -261,29 +240,8 @@ Internal: `_validate_dependencies`.
 | `CheckStatus` | `PASSED`, `DETECTED`, `INSUFFICIENT_DATA`, `CONFIGURATION_UNRESOLVED`. |
 | `CheckResult` | `passed`, `measured_value`, `threshold`, `reason`, optional `status`. |
 | `BootstrapRoundResult` / `BootstrapResult` | One round / all rounds with seed, sample size and method. |
-| `RecognitionResult` | Decision, checks, rate, threshold, rounds, investigation flag, optional blink and reaction-time results. |
-| `ParticipantAnalysisResult` | Participant ID, measurements, recognition, rejection, quality, optional blink and EOG fields. Refuses data belonging to another participant. Properties: `valid_measurement_count`, `excluded_measurement_count`, `rejected_epoch_count`. |
-
-### `analysis/blink.py` (not used by the pipeline)
-
-| API | What it does |
-|---|---|
-| `detect_event_locked_blinks(recording, *, config) -> BlinkRatioResult` | Takes the configured EOG channel (or the difference of a pair) during each stimulus and classifies it. The channel comes from `eog_blink_channel_names` or, when that is unset, from the recording's `signal` metadata. If the pair uses a brain channel as reference, pass the recording from before EOG regression, because regression changes brain channels. |
-| `summarize_blink_classifications(events, signal_by_event_volts, *, sampling_rate_hz, config, test_start_ms=0.0, test_end_ms=None, epoch_start_ms=0.0) -> BlinkRatioResult` | Classifies supplied traces and computes blink proportions per category and Probe minus Irrelevance. |
-| `adjust_blink_activity(events, activity_by_event, *, config) -> tuple[CategoryActivity, ...]` | Groups trial data by category and, if configured, subtracts each category's average. |
-| `adjust_event_locked_eog(recording, *, config)` | Epochs the eye channels and passes them to `adjust_blink_activity`. |
-| `BlinkRatioResult.for_category(label)` | Returns that category's summary. |
-| `CategoryActivity`, `EventBlinkResult`, `CategoryBlinkRatio`, `BlinkRatioResult` | Result containers. |
-
-`ERPCoreBlinkResult` and `detect_erp_core_event_locked_blinks(recording, events, *, config)` do the same for ERP CORE stimuli, without mapping them to Imprint categories.
-
-### `analysis/blink_countermeasure.py` (not used by the pipeline)
-
-| API | What it does |
-|---|---|
-| `evaluate_blink_countermeasure(blink_result, *, config) -> BlinkCountermeasureResult` | Flags deliberate blinking on Probes: the Probe blink proportion must exceed Irrelevance by more than 0.10 **and** Fisher's exact test must be significant. The defaults, alpha 0.05 and direction `greater`, are provisional; if either is unset, a large difference returns `CONFIGURATION_UNRESOLVED`. Fewer than ten eligible trials in either group returns `INSUFFICIENT_DATA`. |
-| `BlinkCountermeasureStatus` | `INCONCLUSIVE`, `NOT_TRIGGERED`, `INSUFFICIENT_DATA`, `CONFIGURATION_UNRESOLVED`. |
-| `BlinkCountermeasureResult.recognition_decision` | `INCONCLUSIVE` when triggered, otherwise `None`. |
+| `RecognitionResult` | Decision, checks, rate, threshold, rounds, investigation flag, optional reaction-time results. |
+| `ParticipantAnalysisResult` | Participant ID, measurements, recognition, rejection, quality. Refuses data belonging to another participant. Properties: `valid_measurement_count`, `excluded_measurement_count`, `rejected_epoch_count`. |
 
 ### `analysis/reaction_time.py` (not used by the pipeline)
 
@@ -443,7 +401,7 @@ Internal: `_safe_ratio`, `_wilson_interval`, `_empty_counts`, `_summarize_counts
 
 | API | What it does |
 |---|---|
-| `generate_participant_report(result) -> dict` | JSON-ready dictionary: decision and checks, every P300 measurement and exclusion, artifact rejection, and blink fields (`None` while disabled). Leaves out raw EEG and participant conditions. The report's `schema_version` is 1. |
+| `generate_participant_report(result) -> dict` | JSON-ready dictionary: decision and checks, every P300 measurement and exclusion, and artifact rejection. Leaves out raw EEG and participant conditions. The report's `schema_version` is 1. |
 | `save_participant_report(result, output_path) -> Path` | Writes that report to a JSON file, creating folders. |
 
 Internal: `_to_json_value`. `imprint/cli/` contains no commands yet.
@@ -567,5 +525,4 @@ Found while reading the code for this document. Nothing was changed.
 1. **The saved per-subject 5-fold results are cumulative.** `SubjectDependent5FoldCV.run()` never clears `fold_results`, `split_records` or `total_cm` between subjects. `subject_1_fold_metrics.csv` has 5 rows, subject 2 has 10 and subject 8 has 40. From subject 2 onward each summary and confusion matrix includes earlier subjects, so `all_subjects_summary.csv` and `overall_summary.csv` are affected too.
 2. **Preprocessing rejects no artifacts by default.** `preprocess_eeg` has `artifact_threshold_uv=None`, its `__main__` run does not pass one, and the constant `ARTIFACT_THRESHOLD_UV = 70.0` is unused there.
 3. **The preprocessing report nests too much.** `verification`, `counts` and `saved_epochs` sit inside `configuration`, and `saved_epochs.sha256` is the hash of the raw file, not of the saved epochs.
-4. **`calibration_recording` does nothing** in the Imprint pipeline while EOG regression is disabled.
-5. **A recording is "poor" only when every epoch is rejected.** Losing most epochs does not by itself make a result inconclusive.
+4. **A recording is "poor" only when every epoch is rejected.** Losing most epochs does not by itself make a result inconclusive.

@@ -8,9 +8,6 @@ import pytest
 from scipy.io import savemat
 
 from imprint.core import EventLabel
-from imprint.analysis.blink import detect_event_locked_blinks
-from imprint.analysis.pipeline import ParticipantAnalysisPipeline
-from imprint.config import load_config
 from imprint.data.erp_core import ERPCoreEventSelection, ERPCoreSource, ERPCoreStimulusLabel, RawEEG
 from imprint.data.erp_core.source import DatasetMismatchError, ERPCoreSourceError, read_raw_with_scipy
 from imprint.data.erp_core.source import EXPECTED_CHANNELS
@@ -127,38 +124,10 @@ def test_target_only_selection_remains_backward_compatible(tmp_path):
 
     assert len(recording.events) == 40
     assert all(event.label is EventLabel.TARGET for event in recording.events)
-    assert recording.metadata["signal"]["eog_blink_channel_names"] == ("VEOG_lower", "FP2")
     assert tuple(event.sample_index for event in recording.events) == tuple(
         event.sample_index for event in all_stimuli
         if event.label is ERPCoreStimulusLabel.TARGET
     )
-    blink_result = detect_event_locked_blinks(recording, config=load_config())
-    assert len(blink_result.event_results) == 40
-
-
-def test_all_erp_core_stimuli_reach_task23_with_source_labels_metadata_and_duration(tmp_path):
-    raw_reader, _ = make_dataset(tmp_path)
-    source = ERPCoreSource(tmp_path, "sub-001", raw_reader=raw_reader)
-    recording = source.load()
-    stimuli = source.load_source_stimuli()
-    config = load_config()
-
-    result = ParticipantAnalysisPipeline(config).run_erp_core_blink_detection(recording, stimuli)
-
-    assert config.session.picture_duration_ms == 300.0
-    assert len(result.event_results) == 200
-    assert tuple(item.event for item in result.event_results) == stimuli
-    assert sum(item.event.label is ERPCoreStimulusLabel.TARGET for item in result.event_results) == 40
-    assert sum(item.event.label is ERPCoreStimulusLabel.NON_TARGET for item in result.event_results) == 160
-    assert all(dict(item.event.metadata)["trial_type"] == "stimulus" for item in result.event_results)
-    assert tuple(item.event.sample_index for item in result.event_results) == tuple(
-        sorted(item.event.sample_index for item in result.event_results)
-    )
-    assert {item.detection_interval_ms for item in result.event_results} == {200.0}
-    assert result.blink_positive_epochs == 0
-    assert result.blink_negative_epochs == 200
-    assert result.unusable_epochs == 0
-    assert result.windows_evaluated == 1000
 
 
 def test_all_source_stimuli_cannot_be_loaded_as_imprint_recording_events(tmp_path):
