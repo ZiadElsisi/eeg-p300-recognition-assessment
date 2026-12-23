@@ -1,4 +1,3 @@
-from imprint.analysis.blink import BlinkRatioResult, CategoryBlinkRatio
 from imprint.analysis.reaction_time import (
     ReactionTimeEvent,
     ReactionTimeEventKind,
@@ -6,7 +5,7 @@ from imprint.analysis.reaction_time import (
     extract_event_linked_reaction_times,
 )
 from imprint.analysis.recognition import calculate_recognition_decision
-from imprint.analysis.results import CheckStatus
+from imprint.analysis.results import CheckResult, CheckStatus
 from imprint.config import load_config
 from imprint.core import EventLabel
 import numpy as np
@@ -18,26 +17,9 @@ pytestmark = pytest.mark.skip(
 )
 
 
-def _blink_result():
-    categories = tuple(
-        CategoryBlinkRatio(
-            category=category,
-            blink_positive_epochs=0,
-            blink_negative_epochs=10,
-            unusable_epochs=0,
-            eligible_epochs=10,
-            blink_proportion=0.0,
-        )
-        for category in (EventLabel.PROBE, EventLabel.IRRELEVANCE, EventLabel.TARGET)
-    )
-    return BlinkRatioResult(
-        event_results=(),
-        categories=categories,
-        probe_minus_irrelevance_difference=0.0,
-        absolute_probe_irrelevance_difference=0.0,
-        threshold_uv=100.0,
-        ratio_difference_threshold=0.10,
-    )
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
+)
 
 
 def _rt_extraction(values_ms):
@@ -84,9 +66,9 @@ def _recognition(
         target_amplitude=[100e-6] * 10,
         recording_quality=True,
         config=config or load_config(),
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(402),
         seed=402,
-        blink_ratio_result=_blink_result(),
         reaction_time_extraction=reaction_time_extraction,
         participant_id=participant_id,
     )

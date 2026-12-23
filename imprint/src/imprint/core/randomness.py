@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import hashlib
 from numbers import Integral
-from typing import Any
 
 import numpy as np
 
 
-def validate_seed(seed: Any) -> int:
+def validate_seed(seed) -> int:
+    """Validate the seed and return an integer."""
     if isinstance(seed, bool) or not isinstance(seed, Integral):
         raise ValueError("seed must be an integer")
     if seed < 0:

@@ -98,7 +98,9 @@ def test_synthetic_source_persists_seed_rng_and_effective_config_provenance():
     assert metadata["rng_strategy"] == "sha256-participant-key/seedsequence-v1"
     streams = json.loads(metadata["rng_streams_json"])
     assert streams["root_seed"] == 91
-    assert set(streams["streams"]) == {"brain_noise", "alpha", "line_noise", "drift", "events", "p300", "recognition"}
+    assert set(streams["streams"]) == {
+        "brain_noise", "alpha", "line_noise", "drift", "events", "p300", "recognition"
+    }
     effective = json.loads(metadata["effective_config_json"])
     assert effective["synthetic"]["seed"] == 91
     assert effective["reproducibility"]["default_seed"] == 91

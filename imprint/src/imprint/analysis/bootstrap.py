@@ -43,28 +43,42 @@ def bootstrap(
     rng: np.random.Generator,
     seed: int,
 ) -> BootstrapResult:
-    """Compare two amplitude groups using caller-provided settings and RNG.
+    """
+    Compare two amplitude groups using caller-provided settings and RNG.
 
     The caller injects the validated config and an already planned random
     stream. This keeps bootstrap independent of global config loading and lets
     an experiment control reproducibility and stream isolation. ``seed`` is
     recorded as provenance only; this function never creates or reseeds RNG.
-    Every round draws the same minimum group size, preserving the original
-    equal-count comparison. The supplied RNG controls the actual draws.
+
+    The method performs the following steps:
+
+    1. Validates the configuration, random generator, and seed.
+    2. Reads the bootstrap settings from the supplied configuration,
+       including the number of iterations and the resampling method.
+    3. Validates the amplitude values in both groups.
+    4. Determines the smaller group's sample count. Every round draws this
+       same number of amplitudes from each group, preserving the original
+       equal-count comparison.
+    5. Repeats the following steps for the configured number of iterations:
+       - Randomly selects the same number of amplitudes from each group
+         without replacement, using the supplied RNG.
+       - Calculates the mean amplitude of each selected group.
+       - Calculates the difference between the two means
+         (first mean - second mean).
+       - Checks whether the first group's mean is greater than the
+         second group's mean.
+       - Stores the results of the round in a BootstrapRoundResult object.
+    6. Converts the collected round results from a mutable list into an
+       immutable tuple.
+
+    Finally, returns a BootstrapResult containing all round results,
+    the number of iterations, the seed recorded for provenance, the
+    sample count per group, and the resampling method used.
+
+    The supplied RNG controls the actual random draws. This function does
+    not create or reseed the random generator.
     """
-    # Validate first amplitudes
-    # Validate second amplitudes
-    # Choose the smaller input count so both groups use the same n each round.
-    # Use the caller's injected random generator
-    # Perform the rounds:
-    # FOR round_number FROM 1 TO config.bootstrap.iterations:
-    # 1. Select n values from each group using the configured replacement policy
-    # 3. Calculate first mean
-    # 4. Calculate second mean
-    # 5. Calculate difference
-    # 6. Check whether first mean > second mean
-    # 7. Store the result of this round in BootstrapResult object then in a list of BootstrapResult objects
-    # 8. transform the mutable list to immutable tuple once the rounds finish
     if not isinstance(config, ImprintConfig):
         raise TypeError("config must be a validated ImprintConfig")
     if not isinstance(rng, np.random.Generator):
