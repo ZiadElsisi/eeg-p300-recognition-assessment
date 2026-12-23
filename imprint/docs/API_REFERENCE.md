@@ -111,7 +111,7 @@ The data contracts everything else shares.
 
 ### `core/randomness.py`
 
-Random numbers for both the simulated signal and the analysis. Only the condition assignment in `evaluation/ground_truth.py` makes its own.
+Random numbers for both the simulated signal and the analysis. Only the condition assignment in `evaluation/ground_truth.py` makes its own. The old import path `imprint.data.synthetic.randomness` still points here; use `imprint.core.randomness` in new code.
 
 | API | What it does |
 |---|---|

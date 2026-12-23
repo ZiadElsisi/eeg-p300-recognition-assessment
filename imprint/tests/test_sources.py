@@ -217,3 +217,15 @@ def test_production_contract_and_synthetic_path_do_not_import_truth_types():
         assert "evaluation.ground_truth" not in source_text
         assert "ParticipantCondition" not in source_text
         assert "ParticipantCohort" not in source_text
+
+
+def test_old_randomness_imports_use_the_core_file():
+    from imprint.core import randomness as core_randomness
+    from imprint.data.synthetic import participant_rng
+    from imprint.data.synthetic import randomness as old_randomness
+    from imprint.data.synthetic.randomness import RNGPlan, validate_seed
+
+    assert old_randomness is core_randomness
+    assert participant_rng is core_randomness.participant_rng
+    assert RNGPlan is core_randomness.RNGPlan
+    assert validate_seed is core_randomness.validate_seed
