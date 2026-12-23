@@ -1,4 +1,4 @@
-"""Evaluation-only orchestration for condition-conditioned synthetic studies.
+""" orchestration for condition-conditioned synthetic studies.
 
 Ground truth is consulted here to select a numeric response profile. Neither
 the profile nor the condition is stored as a label on the returned Recording.

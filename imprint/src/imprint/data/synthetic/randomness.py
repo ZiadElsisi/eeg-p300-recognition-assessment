@@ -1,4 +1,7 @@
-"""Stable, participant-scoped random streams for synthetic data."""
+"""This file controls all the randomness in the project.
+ It takes one seed and creates a separate source of random numbers, called a stream,
+  for each part that needs one. The same seed and participant ID always give the same random numbers,
+  so every result can be repeated."""
 
 from __future__ import annotations
 
@@ -20,7 +23,8 @@ STREAM_IDS = {
 }
 
 
-def validate_seed(seed: Any) -> int:
+def validate_seed(seed) -> int:
+    """Validate the seed and return an integer."""
     if isinstance(seed, bool) or not isinstance(seed, Integral):
         raise ValueError("seed must be an integer")
     if seed < 0:
@@ -73,6 +77,7 @@ class RNGPlan:
         self._participant_key = participant_key(participant_id)
 
     def generator(self, stream: str) -> np.random.Generator:
+        # It uses the participant ID and the stream ID and the seed to create a sequence
         try:
             stream_id = STREAM_IDS[stream]
         except KeyError as exc:
