@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ...config.settings import SyntheticSettings
-from .randomness import RNGPlan
+from ...core.randomness import RNGPlan
 
 FloatArray = NDArray[np.float64]
 _COMPONENTS = ("brain_noise", "alpha", "line_noise", "drift")

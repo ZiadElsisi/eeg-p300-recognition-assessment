@@ -10,9 +10,9 @@ from collections.abc import Mapping
 
 from ..config.settings import ImprintConfig, SyntheticP300Settings
 from ..core.events import StimulusEvent
+from ..core.randomness import validate_seed
 from ..core.recording import Recording
 from ..data.synthetic.p300_generation import P300ResponseProfile
-from ..data.synthetic.randomness import validate_seed
 from ..data.synthetic.schedule import generate_event_schedule
 from ..data.synthetic.source import SyntheticDataSource
 from .ground_truth import ParticipantCohort, ParticipantCondition

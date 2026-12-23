@@ -12,11 +12,11 @@ from ...config import load_config
 from ...config.settings import ImprintConfig
 from ...core.events import StimulusEvent
 from ...core.interfaces import DataSource
+from ...core.randomness import RNGPlan, validate_seed
 from ...core.value_validation import validate_observable_text
 from ...core.recording import ChannelInfo, ChannelRole, Recording
 from .generator import generate_recording_data
 from .p300_generation import P300ResponseProfile
-from .randomness import RNGPlan, validate_seed
 from .schedule import required_recording_duration_s
 
 

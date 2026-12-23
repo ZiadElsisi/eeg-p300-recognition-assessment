@@ -9,9 +9,9 @@ import pytest
 
 from imprint.config import load_config
 from imprint.core import ChannelInfo, ChannelRole, EventLabel, StimulusEvent
+from imprint.core.randomness import RNGPlan
 from imprint.data.synthetic import P300ResponseProfile, SyntheticDataSource, generate_p300_component
 from imprint.data.synthetic.p300_generation import response_support_duration_s
-from imprint.data.synthetic.randomness import RNGPlan
 from imprint.data.synthetic.schedule import generate_event_schedule
 from imprint.evaluation import (
     Participant,
