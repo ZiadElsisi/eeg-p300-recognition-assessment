@@ -4,8 +4,12 @@ import numpy as np
 import pytest
 
 from imprint.analysis.recognition import calculate_recognition_decision
-from imprint.analysis.results import RecognitionDecision
+from imprint.analysis.results import CheckResult, CheckStatus, RecognitionDecision
 from imprint.config import load_config
+
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
+)
 
 
 def _calculate(
@@ -17,6 +21,7 @@ def _calculate(
     irrelevant_dict=None,
     config=None,
     seed=41,
+    blink_check=NO_BLINKS,
 ):
     config = config or load_config(overrides={"bootstrap": {"iterations": 40}})
     if irrelevant_dict is None:
@@ -31,6 +36,7 @@ def _calculate(
         target_amplitudes,
         recording_quality,
         config=config,
+        blink_check=blink_check,
         rng=np.random.default_rng(seed),
         seed=seed,
     )
@@ -164,6 +170,7 @@ def test_same_config_and_injected_seed_produce_same_decision_result():
         inputs["target_amplitudes"],
         True,
         config=config,
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(52),
         seed=52,
     )
@@ -185,6 +192,7 @@ def test_recognition_requires_validated_config_rng_and_integer_seed():
         calculate_recognition_decision(
             **shared,
             config=object(),
+            blink_check=NO_BLINKS,
             rng=np.random.default_rng(1),
             seed=1,
         )
@@ -192,6 +200,7 @@ def test_recognition_requires_validated_config_rng_and_integer_seed():
         calculate_recognition_decision(
             **shared,
             config=config,
+            blink_check=NO_BLINKS,
             rng=object(),
             seed=1,
         )
@@ -199,6 +208,40 @@ def test_recognition_requires_validated_config_rng_and_integer_seed():
         calculate_recognition_decision(
             **shared,
             config=config,
+            blink_check=NO_BLINKS,
             rng=np.random.default_rng(1),
             seed=True,
         )
+
+
+@pytest.mark.parametrize("status, decision", [
+    (CheckStatus.DETECTED, RecognitionDecision.INCONCLUSIVE),
+    (CheckStatus.INSUFFICIENT_DATA, None),
+])
+def test_a_blink_check_that_does_not_pass_stops_the_decision(status, decision):
+    blink_check = CheckResult(
+        passed=False, measured_value=None, threshold=0.10, reason="", status=status
+    )
+
+    result = _calculate(
+        probe_amplitudes=[2e-6] * 10,
+        irrelevant_amplitudes=[1e-6] * 10,
+        target_amplitudes=[3e-6] * 10,
+        blink_check=blink_check,
+    )
+
+    assert result.result is decision
+    assert result.checks_dict == {"blink_check": blink_check}
+    assert result.recognition_rate is None
+    assert result.investigation_required is False
+
+
+def test_a_passed_blink_check_is_reported_with_the_other_checks():
+    result = _calculate(
+        probe_amplitudes=[2e-6] * 10,
+        irrelevant_amplitudes=[1e-6] * 10,
+        target_amplitudes=[3e-6] * 10,
+    )
+    assert result.result is RecognitionDecision.RECOGNISE
+    assert result.checks_dict["blink_check"] is NO_BLINKS
+    assert "attention_check" in result.checks_dict

@@ -23,6 +23,7 @@ def calculate_recognition_decision(
     target_amplitude: list[float],
     recording_quality: bool,
     *,
+    blink_check: CheckResult,
     config: ImprintConfig,
     rng: np.random.Generator,
     seed: int,
@@ -30,6 +31,10 @@ def calculate_recognition_decision(
     """
     Determines whether the participant recognizes the Probe stimuli by comparing
     their P300 amplitudes with those of the Irrelevance stimuli using bootstrap analysis.
+
+    The blink check comes first. If the participant blinks suspiciously often on Probe
+    pictures, the result is INCONCLUSIVE. If the blinks could not be checked, there is
+    no decision (None). In both cases, the other checks are not run.
 
     Before making the recognition decision, evaluates three conditions:
         1. Probe count: Ensures that enough Probe measurements are available.
@@ -52,7 +57,18 @@ def calculate_recognition_decision(
     """
     _validate_dependencies(config, rng, seed)
 
-    checks_dict: dict[str, CheckResult] = {}
+    checks_dict: dict[str, CheckResult] = {"blink_check": blink_check}
+    if not blink_check.passed:
+        detected = blink_check.status is CheckStatus.DETECTED
+        return RecognitionResult(
+            result=RecognitionDecision.INCONCLUSIVE if detected else None,
+            checks_dict=checks_dict,
+            recognition_rate=None,
+            threshold=None,
+            total_rounds=None,
+            investigation_required=False,
+        )
+
     probe_count_check = evaluate_probe_count(len(probe_amplitudes), config=config)
     checks_dict["probe_count_check"] = probe_count_check
 
@@ -201,6 +217,8 @@ def evaluate_irrelevant_vs_irrelevant(
     # Validate every item before the first bootstrap, so a malformed later item
     # cannot follow partial processing of earlier ones.
     for stimulus_id, amplitudes in irrelevance_dict.items():
+        if not isinstance(stimulus_id, str) or not stimulus_id.strip():
+            return insufficient("Irrelevance item IDs must be non-empty strings.")
         try:
             values = np.asarray(amplitudes)
         except (TypeError, ValueError):

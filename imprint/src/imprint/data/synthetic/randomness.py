@@ -101,7 +101,7 @@ class RNGPlan:
         return {
             "root_seed": self.root_seed,
             "strategy": RNG_STRATEGY,
-            "generator_version": "imprint.synthetic.background-p300.v1",
+            "generator_version": "imprint.synthetic.background-p300.v2",
             "numpy_version": np.__version__,
             "participant_key": list(self._participant_key),
             "bit_generator": "PCG64",

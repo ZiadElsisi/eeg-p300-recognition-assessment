@@ -49,7 +49,7 @@ recognition_threshold = 0.90
 minimum_probe_epochs = 10
 comparison_groups = ["Probe", "Irrelevance"]
 equalize_samples = true            # equalize Probe/Irrelevance counts each iteration
-resampling_method = "without_replacement" # Default; supported: with_replacement or without_replacement.
+resampling_method = "with_replacement" # Default; supported: with_replacement or without_replacement.
 # UNSPECIFIED: reporting confidence interval.
 [attention_evaluation]
 attention_threshold = 0.8
@@ -64,25 +64,16 @@ reaction_time_anomaly_minimum_valid_trials = 3
 # PROVISIONAL development policy; protocol must decide whether errors count.
 # `include_all` retains correct, incorrect, and unknown-correctness responses.
 reaction_time_anomaly_response_policy = "include_all"
-[blink_correction]
-method = "regression"
-use_eye_channels = true
-compare_probe_irrelevance = true
-blink_ratio_difference_threshold = 0.10
-require_significant_fisher_test = true
-remove_category_average_response = true
-  # UNSPECIFIED: significance_level and alternative for Fisher's exact test.
-  # Configure fisher_significance_level and fisher_test_alternative only from
-  # an authoritative scientific protocol; no alpha or direction is assumed.
-# PRELIMINARY: set eog_blink_channel_names to a measured EOG channel, or an
-# ordered [positive, negative] channel pair for a bipolar derivation, once the
-# Imprint acquisition montage is confirmed. No channel identity is assumed.
-# PRELIMINARY experimental detector settings. The 100 uV cutoff is a starting
-# value only; participant-specific ERP CORE settings are not copied here and
-# the local ERP CORE data do not include reference blink flags.
-eog_blink_peak_to_peak_threshold_uv = 100.0
-eog_blink_window_duration_ms = 100.0
-eog_blink_window_step_ms = 25.0
+
+[blink_check]
+# All PROVISIONAL, not approved by the protocol owner.
+channels = ["EYE_VERTICAL"]        # One eye channel, or two for first minus second.
+blink_threshold_uv = 100.0         # A larger change within one window counts as a blink.
+window_ms = 100.0
+window_step_ms = 25.0
+minimum_trials = 10                # Usable Probe and Irrelevance pictures, each.
+share_difference_threshold = 0.10  # Probe blink share minus Irrelevance blink share.
+significance_level = 0.05          # Fisher's exact test.
 
 [countermeasure]
 irrelevance_comparison_threshold = 0.99
@@ -121,7 +112,7 @@ alpha_uv = 10.0
 alpha_band_hz = [8.0, 12.0]
 line_noise_uv = 5.0
 line_freq_hz = 50.0
-drift_uv = 30.0
+drift_uv = 21.0                  # Gives about 9.6 uV single-trial SD at Pz, close to real P300 data (Zhang & Luck, 2023, Fig. 4c).
 drift_band_hz = [0.05, 0.5]
 alpha_envelope_frequency_range_hz = [0.1, 0.3] # PROVISIONAL existing component implementation.
 alpha_channel_gain_range = [0.5, 1.5]         # PROVISIONAL existing implementation.
@@ -139,7 +130,7 @@ recognized_amplitude_uv = 8.0
 baseline_amplitude_uv = 2.0
 target_amplitude_uv = 8.0
 selected_irrelevance_amplitude_uv = 8.0
-selected_irrelevance_count = 1
+selected_irrelevance_count = 1          # Irrelevance pictures; every trial of a selected picture is raised.
 reduced_attention_amplitude_scale = 0.2
 trial_amplitude_sd_uv = 0.5
 trial_latency_sd_ms = 0.0             # No latency jitter until scientifically justified.

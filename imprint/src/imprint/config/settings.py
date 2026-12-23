@@ -191,42 +191,34 @@ class BootstrapSettings:
 
 
 @dataclass(frozen=True)
-class BlinkCorrectionSettings:
-    method: str
-    use_eye_channels: bool
-    compare_probe_irrelevance: bool
-    blink_ratio_difference_threshold: float
-    require_significant_fisher_test: bool
-    remove_category_average_response: bool
-    fisher_significance_level: float | None = None
-    fisher_test_alternative: str | None = None
-    eog_blink_channel_names: tuple[str, ...] | None = None
-    eog_blink_peak_to_peak_threshold_uv: float = 100.0
-    eog_blink_window_duration_ms: float = 100.0
-    eog_blink_window_step_ms: float = 25.0
+class BlinkCheckSettings:
+    """How blinks are found, and when more blinks on Probe pictures are suspicious."""
 
-    def __post_init__(self) :
+    channels: tuple[str, ...]
+    blink_threshold_uv: float
+    window_ms: float
+    window_step_ms: float
+    minimum_trials: int
+    share_difference_threshold: float
+    significance_level: float
 
-        for name in ("use_eye_channels", "compare_probe_irrelevance", "require_significant_fisher_test", "remove_category_average_response"):
-            if not isinstance(getattr(self, name), bool):
-                raise ValueError(f"blink_correction.{name} must be a boolean")
-
-        fraction("blink_correction.blink_ratio_difference_threshold", self.blink_ratio_difference_threshold)
-
-        if self.fisher_significance_level is not None:
-            level = finite_real("blink_correction.fisher_significance_level", self.fisher_significance_level)
-            if not 0 < level < 1:
-                raise ValueError("blink_correction.fisher_significance_level must be between 0 and 1")
-
-
-        if finite_real("blink_correction.eog_blink_peak_to_peak_threshold_uv", self.eog_blink_peak_to_peak_threshold_uv) <= 0:
-            raise ValueError("blink_correction.eog_blink_peak_to_peak_threshold_uv must be positive")
-        if finite_real("blink_correction.eog_blink_window_duration_ms", self.eog_blink_window_duration_ms) <= 0:
-            raise ValueError("blink_correction.eog_blink_window_duration_ms must be positive")
-        if finite_real("blink_correction.eog_blink_window_step_ms", self.eog_blink_window_step_ms) <= 0:
-            raise ValueError("blink_correction.eog_blink_window_step_ms must be positive")
-        if self.eog_blink_window_step_ms > self.eog_blink_window_duration_ms:
-            raise ValueError("blink_correction.eog_blink_window_step_ms must not exceed its window duration")
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.channels, tuple)
+            or len(self.channels) not in (1, 2)
+            or any(not isinstance(name, str) or not name.strip() for name in self.channels)
+            or len(set(self.channels)) != len(self.channels)
+        ):
+            raise ValueError("blink_check.channels must be one or two different channel names")
+        for name in ("blink_threshold_uv", "window_ms", "window_step_ms"):
+            if finite_real(f"blink_check.{name}", getattr(self, name)) <= 0:
+                raise ValueError(f"blink_check.{name} must be positive")
+        if self.window_step_ms > self.window_ms:
+            raise ValueError("blink_check.window_step_ms must not exceed blink_check.window_ms")
+        positive_int("blink_check.minimum_trials", self.minimum_trials)
+        fraction("blink_check.share_difference_threshold", self.share_difference_threshold)
+        if not 0 < finite_real("blink_check.significance_level", self.significance_level) < 1:
+            raise ValueError("blink_check.significance_level must be above 0 and below 1")
 
 
 @dataclass(frozen=True)
@@ -432,7 +424,7 @@ class ImprintConfig:
     artifact_rejection: ArtifactRejectionSettings
     p300: P300Settings
     bootstrap: BootstrapSettings
-    blink_correction: BlinkCorrectionSettings
+    blink_check: BlinkCheckSettings
     countermeasure: CountermeasureSettings
     attention_evaluation: AttentionEvaluationSettings
     additional_deception_checks: AdditionalDeceptionChecksSettings
@@ -450,8 +442,8 @@ class ImprintConfig:
         if self.p300.channel != self.signal.primary_p300_channel:
             raise ValueError("p300.channel must match signal.primary_p300_channel")
 
-        if self.blink_correction.eog_blink_window_duration_ms > self.session.picture_duration_ms:
-            raise ValueError("blink-correction window duration must fit within the stimulus presentation")
+        if self.blink_check.window_ms > self.session.picture_duration_ms:
+            raise ValueError("blink_check.window_ms must not exceed session.picture_duration_ms")
         if self.synthetic.sampling_rate != self.signal.sampling_rate:
             raise ValueError("synthetic sampling rate must match signal.sampling_rate")
         if self.synthetic.seed != self.reproducibility.default_seed:

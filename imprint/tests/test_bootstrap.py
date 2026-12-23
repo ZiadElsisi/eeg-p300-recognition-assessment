@@ -11,7 +11,9 @@ def test_equalized_groups_use_the_smaller_count_and_return_round_results():
     """Verify that both groups use the smaller sample count and that
     all bootstrap rounds return correctly calculated and stored results.
        """
-    config = load_config(overrides={"bootstrap": {"iterations": 7}})
+    config = load_config(overrides={
+        "bootstrap": {"iterations": 7, "resampling_method": "without_replacement"},
+    })
 
     result = bootstrap(
         [1.0, 2.0],
@@ -56,7 +58,9 @@ def test_without_replacement_matches_the_injected_random_stream():
     """Verify that bootstrap uses the caller-provided random generator
      and selects amplitudes without replacement in the expected order.
      """
-    config = load_config(overrides={"bootstrap": {"iterations": 5}})
+    config = load_config(overrides={
+        "bootstrap": {"iterations": 5, "resampling_method": "without_replacement"},
+    })
     # using the same seed with the same random generator type produces the same sequence of random choices.
     seed = 12
     reference_rng = np.random.default_rng(seed)

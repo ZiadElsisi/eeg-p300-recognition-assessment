@@ -24,8 +24,8 @@ def response_profile_for_condition(
     """Map evaluation truth to a numeric, label-free P300 response profile.
 
     The amplitudes are provisional model controls, not established participant
-    physiology. Countermeasures are represented by elevating a configured
-    number of Irrelevance trials to the Probe-like level; this is an explicit
+    physiology. Countermeasures are represented by elevating every trial of a
+    configured number of Irrelevance pictures to the Probe-like level; this is an explicit
     simplified scenario, not a detailed behavioral countermeasure model.
     """
     if not isinstance(condition, ParticipantCondition):
