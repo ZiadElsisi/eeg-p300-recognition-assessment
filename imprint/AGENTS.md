@@ -47,6 +47,10 @@ No linter or type checker is installed or required yet. `pyrightconfig.json` hol
 
 Some tests are skipped because features are switched off. Before turning one back on, read `docs/guides/reenabling-checks.md`.
 
+## Commits
+
+Never add yourself, or any AI tool, as the author or co-author of a commit. Do not write a `Co-Authored-By` line for an AI agent, even if your tool adds one by default. The person you are working for is the only author.
+
 ## Participant data
 
 Never commit participant data, whether real or synthetic. This includes cohort or condition-assignment files, EEG recordings (`.npz`, `.fif`, `.mat`, `.edf`, `.set`, `.fdt`), per-participant reports, run records and `pipeline_runs/` output. In `notebooks/data/`, commit only `.gitignore`.

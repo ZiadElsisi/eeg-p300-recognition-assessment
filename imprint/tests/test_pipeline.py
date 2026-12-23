@@ -13,7 +13,7 @@ from imprint.core.recording import (
     ChannelRole,
 )
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
-from imprint.data.synthetic.randomness import participant_rng
+from imprint.core.randomness import participant_rng
 from imprint.analysis.bootstrap import evaluate_bootstrap
 from imprint.analysis.results import (
     CheckResult,

@@ -6,10 +6,11 @@
 from __future__ import annotations
 
 import hashlib
-from numbers import Integral
 from typing import Any
 
 import numpy as np
+
+from ...core.randomness import validate_seed
 
 RNG_STRATEGY = "sha256-participant-key/seedsequence-v1"
 STREAM_IDS = {
@@ -23,49 +24,12 @@ STREAM_IDS = {
 }
 
 
-def validate_seed(seed) -> int:
-    """Validate the seed and return an integer."""
-    if isinstance(seed, bool) or not isinstance(seed, Integral):
-        raise ValueError("seed must be an integer")
-    if seed < 0:
-        raise ValueError("seed must be >= 0")
-    return int(seed)
-
-
 def participant_key(participant_id: str | None) -> tuple[int, ...]:
     """Hash the participant identifier so streams are stable and order-independent."""
     if participant_id is None:
         return ()
     digest = hashlib.sha256(participant_id.encode("utf-8")).digest()
     return tuple(int.from_bytes(digest[i:i + 4], "little") for i in range(0, 16, 4))
-
-
-def participant_rng(
-    root_seed: int,
-    participant_id: str,
-    stream: str,
-) -> np.random.Generator:
-    """Create a stable, participant-specific generator for a named analysis stream.
-
-    The namespace and stream name are included in the digest so analysis
-    streams remain independent of synthetic-generation streams and one another.
-    Recreating the same inputs intentionally recreates the stream from its start.
-    """
-    seed = validate_seed(root_seed)
-    if not isinstance(participant_id, str) or not participant_id.strip():
-        raise ValueError("participant_id must be a non-empty string")
-    if not isinstance(stream, str) or not stream.strip():
-        raise ValueError("stream must be a non-empty string")
-
-    digest = hashlib.sha256(
-        f"imprint.analysis.{stream}:{participant_id}".encode("utf-8")
-    ).digest()
-    spawn_key = tuple(
-        int.from_bytes(digest[index:index + 4], "little")
-        for index in range(0, 16, 4)
-    )
-    sequence = np.random.SeedSequence(seed, spawn_key=spawn_key)
-    return np.random.default_rng(sequence)
 
 
 class RNGPlan:
