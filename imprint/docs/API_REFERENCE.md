@@ -205,6 +205,8 @@ Internal: `_identity`, `_indices`, `_signals`.
 | `analyze(recording, *, participant_id, recording_quality, calibration_recording=None) -> ParticipantAnalysisResult` | **The main entry point.** Runs the whole chain. Returns `INCONCLUSIVE` without running a bootstrap if every epoch was rejected, a group is empty or there are fewer than two Irrelevance items. `calibration_recording` is ignored. |
 | `preprocess(recording, *, calibration_recording=None) -> ArtifactRejectionResult` | Filter, epoch, reject. |
 | `measure(recording, *, calibration_recording=None) -> P300MeasurementSet` | `preprocess`, then baseline correction and P300 measurement. |
+| `run_blink_detection(recording)`, `run_erp_core_blink_detection(recording, events)` | Blink detection alone. Without a usable eye channel, `run_blink_detection` marks every trial unusable. Not called by `analyze`. |
+| `apply_eog_regression(recording, *, calibration_recording=None) -> Recording` | Fits on the calibration recording and corrects the brain channels; returns the input unchanged without one. Not called by `analyze`. |
 | `prepare_amplitudes(measurements)` | Calls `data_preparation`. |
 | `run_recognition(probe, irrelevant, irrelevant_dict, target, recording_quality, *, participant_id) -> RecognitionResult` | Calls `calculate_recognition_decision` with a participant-specific random stream. |
 | `run_primary_bootstrap(probe, irrelevant, *, participant_id) -> BootstrapResult \| None` | Probe-vs-Irrelevance bootstrap alone; `None` if data is insufficient. Not called by `analyze`. |
@@ -266,18 +268,20 @@ Internal: `_validate_dependencies`.
 
 | API | What it does |
 |---|---|
-| `detect_event_locked_blinks(recording, *, config) -> BlinkRatioResult` | Takes the configured EOG channel (or the difference of a pair) during each stimulus and classifies it. Needs `eog_blink_channel_names`. If the pair uses a brain channel as reference, pass the recording from before EOG regression, because regression changes brain channels. |
+| `detect_event_locked_blinks(recording, *, config) -> BlinkRatioResult` | Takes the configured EOG channel (or the difference of a pair) during each stimulus and classifies it. The channel comes from `eog_blink_channel_names` or, when that is unset, from the recording's `signal` metadata. If the pair uses a brain channel as reference, pass the recording from before EOG regression, because regression changes brain channels. |
 | `summarize_blink_classifications(events, signal_by_event_volts, *, sampling_rate_hz, config, test_start_ms=0.0, test_end_ms=None, epoch_start_ms=0.0) -> BlinkRatioResult` | Classifies supplied traces and computes blink proportions per category and Probe minus Irrelevance. |
 | `adjust_blink_activity(events, activity_by_event, *, config) -> tuple[CategoryActivity, ...]` | Groups trial data by category and, if configured, subtracts each category's average. |
 | `adjust_event_locked_eog(recording, *, config)` | Epochs the eye channels and passes them to `adjust_blink_activity`. |
 | `BlinkRatioResult.for_category(label)` | Returns that category's summary. |
 | `CategoryActivity`, `EventBlinkResult`, `CategoryBlinkRatio`, `BlinkRatioResult` | Result containers. |
 
+`ERPCoreBlinkResult` and `detect_erp_core_event_locked_blinks(recording, events, *, config)` do the same for ERP CORE stimuli, without mapping them to Imprint categories.
+
 ### `analysis/blink_countermeasure.py` (not used by the pipeline)
 
 | API | What it does |
 |---|---|
-| `evaluate_blink_countermeasure(blink_result, *, config) -> BlinkCountermeasureResult` | Flags deliberate blinking on Probes: the Probe blink proportion must exceed Irrelevance by more than 0.10 **and** Fisher's exact test must be significant. With no alpha or direction configured (the default), a large difference returns `CONFIGURATION_UNRESOLVED`. |
+| `evaluate_blink_countermeasure(blink_result, *, config) -> BlinkCountermeasureResult` | Flags deliberate blinking on Probes: the Probe blink proportion must exceed Irrelevance by more than 0.10 **and** Fisher's exact test must be significant. The defaults, alpha 0.05 and direction `greater`, are provisional; if either is unset, a large difference returns `CONFIGURATION_UNRESOLVED`. Fewer than ten eligible trials in either group returns `INSUFFICIENT_DATA`. |
 | `BlinkCountermeasureStatus` | `INCONCLUSIVE`, `NOT_TRIGGERED`, `INSUFFICIENT_DATA`, `CONFIGURATION_UNRESOLVED`. |
 | `BlinkCountermeasureResult.recognition_decision` | `INCONCLUSIVE` when triggered, otherwise `None`. |
 
@@ -364,12 +368,13 @@ Development adapters for the ERP CORE P3 dataset. ERP CORE is not a CIT experime
 
 | API | What it does |
 |---|---|
-| `ERPCoreSource(dataset_root, participant_id, *, event_mapping=None, raw_reader=read_raw_with_mne)` | A `DataSource` for one participant such as `sub-001`. `participant_id` property returns it. |
+| `ERPCoreSource(dataset_root, participant_id, *, event_mapping=None, event_selection=ERPCoreEventSelection.TARGET_ONLY, raw_reader=read_raw_eeglab)` | A `DataSource` for one participant such as `sub-001`. `participant_id` property returns it. |
 | `.load() -> Recording` | Reads the sidecar, channel, event and `.set` files, checks they agree with each other and with expected values (1024 Hz, 30 EEG + 3 EOG channels, microvolts), and returns a `Recording` in volts. No filtering or resampling. |
-| `read_raw_with_mne(set_path) -> RawEEG` | Loads an EEGLAB file. Needs `mne`. |
+| `.load_source_stimuli() -> tuple[ERPCoreStimulusEvent, ...]` | All 200 stimuli with ERP CORE's own labels (`ERPCoreStimulusLabel`), kept separate from Imprint labels. |
+| `read_raw_eeglab(set_path) -> RawEEG` | Loads an EEGLAB file with `read_raw_with_mne`, or `read_raw_with_scipy` when MNE is not installed. |
 | `discover_participants(dataset_root)` | Sorted IDs from `participants.tsv`. |
 | `decode_stimulus_code(code) -> StimulusCode \| None` | Turns a two-digit code into block target and shown letter; `StimulusCode.is_target` compares them. |
-| `EventMapping` / `TargetOnlyMapping` | Protocol for mapping stimuli to labels (`label_for(stimulus)` returns a label or `None`) / the default, which maps targets only. |
+| `EventMapping` / `TargetOnlyMapping` | Protocol for mapping stimuli to labels (`label_for(stimulus)` returns a label or `None`) / the default, which maps targets only. `AllStimuliMapping` gives every stimulus its ERP CORE label. |
 | `RawEEG` | Reader output: data, rate, channel names, annotations. |
 | `ERPCoreSourceError`, `MissingAssetError`, `DatasetMismatchError`, `UnsupportedEventCodeError` | Errors. |
 

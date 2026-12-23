@@ -201,6 +201,8 @@ def evaluate_irrelevant_vs_irrelevant(
     # Validate every item before the first bootstrap, so a malformed later item
     # cannot follow partial processing of earlier ones.
     for stimulus_id, amplitudes in irrelevance_dict.items():
+        if not isinstance(stimulus_id, str) or not stimulus_id.strip():
+            return insufficient("Irrelevance item IDs must be non-empty strings.")
         try:
             values = np.asarray(amplitudes)
         except (TypeError, ValueError):

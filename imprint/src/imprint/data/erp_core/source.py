@@ -8,10 +8,10 @@ are written down below as explicit expectations. A participant that deviates
 from them raises a domain error instead of being silently accepted. A test
 compares these constants with the committed manifest so they cannot drift.
 
-Event labels: ERP CORE is not a CIT dataset. The default mapping only converts
-the documented P3 *target* stimulus to ``EventLabel.TARGET``; non-targets are not
-mapped to PROBE or IRRELEVANCE and are reported in the recording metadata. Any
-pseudo-Probe transformation (IMPRINT-31) must supply its own explicit mapping.
+Event labels: ERP CORE is not a CIT dataset. ``load()`` preserves the legacy
+target-only ``EventLabel.TARGET`` projection. ``load_source_stimuli()`` returns
+all P3 stimulus events with adapter-local Target/Non-target labels and original
+TSV metadata. Source labels are never forced into the shared CIT event contract.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Protocol
 
@@ -69,6 +70,33 @@ class UnsupportedEventCodeError(ERPCoreSourceError):
     """An event code is not documented for the P3 task."""
 
 
+class ERPCoreEventSelection(str, Enum):
+    """Selection mode; all-source stimuli are exposed by the adapter API."""
+
+    TARGET_ONLY = "target_only"
+    ALL_STIMULI = "all_stimuli"
+
+
+class ERPCoreStimulusLabel(str, Enum):
+    """ERP CORE P3 categories, kept separate from the IMPRINT CIT labels."""
+
+    TARGET = "Target"
+    NON_TARGET = "Non-target"
+
+
+@dataclass(frozen=True)
+class ERPCoreStimulusEvent:
+    """One ERP CORE stimulus with source-native label and original TSV metadata."""
+
+    participant_id: str
+    trial_id: str
+    label: ERPCoreStimulusLabel
+    onset_time_s: float
+    sample_index: int
+    event_code: str
+    metadata: tuple[tuple[str, str], ...]
+
+
 # ------------------------------------------------------------- event vocabulary
 @dataclass(frozen=True)
 class StimulusCode:
@@ -95,7 +123,7 @@ class EventMapping(Protocol):
 
     name: str
 
-    def label_for(self, stimulus: StimulusCode) -> EventLabel | None:
+    def label_for(self, stimulus: StimulusCode) -> EventLabel | ERPCoreStimulusLabel | None:
         """Return the label, or None when no scientifically justified mapping exists."""
 
 
@@ -107,6 +135,20 @@ class TargetOnlyMapping:
 
     def label_for(self, stimulus: StimulusCode) -> EventLabel | None:
         return EventLabel.TARGET if stimulus.is_target else None
+
+
+@dataclass(frozen=True)
+class AllStimuliMapping:
+    """Expose all P3 stimuli with dataset-native, non-CIT event labels."""
+
+    name: str = "p3_all_stimuli_source_labels"
+
+    def label_for(self, stimulus: StimulusCode) -> ERPCoreStimulusLabel:
+        return (
+            ERPCoreStimulusLabel.TARGET
+            if stimulus.is_target
+            else ERPCoreStimulusLabel.NON_TARGET
+        )
 
 
 # ------------------------------------------------------------------ raw reading
@@ -135,6 +177,53 @@ def read_raw_with_mne(set_path: Path) -> RawEEG:
         for desc, onset in zip(raw.annotations.description, raw.annotations.onset)
     )
     return RawEEG(raw.get_data(), sfreq, tuple(raw.ch_names), annotations)
+
+
+def read_raw_with_scipy(set_path: Path) -> RawEEG:
+    """Read ERP CORE's float EEGLAB .set/.fdt files without optional MNE.
+
+    The ERP CORE BIDS channel table declares microvolts. This adapter converts
+    those stored samples to volts here, once, to maintain the RawEEG contract.
+    """
+    from scipy.io import loadmat
+
+    try:
+        eeg = loadmat(set_path, struct_as_record=False, squeeze_me=True)["EEG"]
+        n_channels = int(eeg.nbchan)
+        n_samples = int(eeg.pnts)
+        sampling_rate_hz = float(eeg.srate)
+        data_file = getattr(eeg, "datfile", None) or getattr(eeg, "data", None)
+        if not isinstance(data_file, str) or not data_file.strip():
+            raise ValueError("EEGLAB header does not name an external data file")
+        data_path = set_path.parent / data_file
+        expected_values = n_channels * n_samples
+        byte_count = data_path.stat().st_size
+        if byte_count == expected_values * np.dtype(np.float32).itemsize:
+            dtype = np.float32
+        elif byte_count == expected_values * np.dtype(np.float64).itemsize:
+            dtype = np.float64
+        else:
+            raise ValueError(
+                f"external data size {byte_count} does not match {n_channels} x {n_samples} float samples"
+            )
+        data_microvolts = np.fromfile(data_path, dtype=dtype)
+        data_volts = data_microvolts.reshape((n_channels, n_samples), order="F").astype(np.float64) * 1e-6
+        channel_names = tuple(str(channel.labels) for channel in np.atleast_1d(eeg.chanlocs))
+        annotations = tuple(
+            (str(event.type), int(round(float(event.latency))) - 1)
+            for event in np.atleast_1d(eeg.event)
+        )
+    except Exception as exc:
+        raise ValueError(f"could not read EEGLAB .set/.fdt with SciPy: {exc}") from exc
+    return RawEEG(data_volts, sampling_rate_hz, channel_names, annotations)
+
+
+def read_raw_eeglab(set_path: Path) -> RawEEG:
+    """Prefer MNE; fall back to SciPy for the ERP CORE float EEGLAB format."""
+    try:
+        return read_raw_with_mne(set_path)
+    except ImportError:
+        return read_raw_with_scipy(set_path)
 
 
 # -------------------------------------------------------------------- discovery
@@ -174,13 +263,22 @@ class ERPCoreSource(DataSource):
         participant_id: str,
         *,
         event_mapping: EventMapping | None = None,
-        raw_reader: Callable[[Path], RawEEG] = read_raw_with_mne,
+        event_selection: ERPCoreEventSelection = ERPCoreEventSelection.TARGET_ONLY,
+        raw_reader: Callable[[Path], RawEEG] = read_raw_eeglab,
     ) -> None:
         if not isinstance(participant_id, str) or not _PARTICIPANT_RE.match(participant_id):
             raise ValueError(f"participant_id must look like 'sub-001'; got {participant_id!r}")
         self._root = Path(dataset_root)
         self._participant_id = participant_id
-        self._mapping = event_mapping if event_mapping is not None else TargetOnlyMapping()
+        if not isinstance(event_selection, ERPCoreEventSelection):
+            raise ValueError("event_selection must be an ERPCoreEventSelection value")
+        if event_mapping is not None and event_selection is not ERPCoreEventSelection.TARGET_ONLY:
+            raise ValueError("choose either event_selection or a custom event_mapping, not both")
+        self._mapping = event_mapping if event_mapping is not None else (
+            AllStimuliMapping()
+            if event_selection is ERPCoreEventSelection.ALL_STIMULI
+            else TargetOnlyMapping()
+        )
         self._raw_reader = raw_reader
 
     @property
@@ -248,14 +346,21 @@ class ERPCoreSource(DataSource):
             if code in RESPONSE_CODES:
                 n_response += 1
             elif (decoded := decode_stimulus_code(code)) is not None:
-                stimuli.append((index, decoded))
+                stimuli.append((index, decoded, row))
             else:
                 raise UnsupportedEventCodeError(f"{self._participant_id}: events.tsv line {number}: undocumented event code {code!r}")
             pairs.append((code, index))
-        stimulus_indices = [index for index, _ in stimuli]
-        if stimulus_indices != sorted(stimulus_indices):
+        if len(pairs) != len(set(pairs)):
+            raise DatasetMismatchError(f"{self._participant_id}: events.tsv contains duplicate code/sample rows")
+        if any(b[0] < a[0] for a, b in zip(stimuli, stimuli[1:])):
             raise DatasetMismatchError(f"{self._participant_id}: stimulus events are not in chronological order")
-
+        n_targets = sum(stimulus.is_target for _, stimulus, _ in stimuli)
+        n_non_targets = len(stimuli) - n_targets
+        if (n_targets, n_non_targets) != (40, 160):
+            raise DatasetMismatchError(
+                f"{self._participant_id}: expected 40 Target and 160 Non-target P3 stimuli, "
+                f"found {n_targets} Target and {n_non_targets} Non-target"
+            )
         return pairs, stimuli, n_response
 
     def _check_against_set(self, pairs, raw: RawEEG) -> None:
@@ -268,35 +373,70 @@ class ERPCoreSource(DataSource):
                 f"({len(in_tsv)} vs {len(in_set)} documented events, or different sample indices/codes)"
             )
 
-    # -- DataSource ------------------------------------------------------------
-    def _load(self) -> Recording:
+    def _load_validated_source(self):
+        """Read and cross-check source assets shared by both adapter views."""
         pid = self._participant_id
         sidecar = _read_json(self._file("eeg.json"))
         channel_rows = _read_tsv(self._file("channels.tsv"))
         event_rows = _read_tsv(self._file("events.tsv"))
         set_path = self._file("eeg.set")
         description = _read_json(self._root / "dataset_description.json")
-
         self._validate_sidecar(sidecar)
         self._validate_channels(channel_rows)
         try:
             raw = self._raw_reader(set_path)
         except ERPCoreSourceError:
             raise
-        except Exception as exc:  # reader/library failures (missing .fdt, corrupt file, ...)
+        except Exception as exc:
             raise MissingAssetError(f"{pid}: could not read {set_path.name}: {exc}") from exc
         self._validate_raw(raw, sidecar)
-
         pairs, stimuli, n_response = self._parse_events(event_rows)
         self._check_against_set(pairs, raw)
+        return sidecar, event_rows, description, raw, stimuli, n_response
+
+    def load_source_stimuli(self) -> tuple[ERPCoreStimulusEvent, ...]:
+        """Return all 200 P3 stimuli using ERP CORE labels without CIT mapping.
+
+        Response rows are excluded. Each returned item retains its zero-based
+        sample, source event code, raw BIDS stimulus label and full TSV row.
+        """
+        _, _, _, _, stimuli, _ = self._load_validated_source()
+        mapping = AllStimuliMapping()
+        return tuple(
+            ERPCoreStimulusEvent(
+                participant_id=self._participant_id,
+                trial_id=f"{self._participant_id}-trial-{trial_number:03d}",
+                label=mapping.label_for(stimulus),
+                onset_time_s=index / EXPECTED_SAMPLING_RATE_HZ,
+                sample_index=index,
+                event_code=stimulus.code,
+                metadata=tuple((str(key), str(value)) for key, value in source_row.items()),
+            )
+            for trial_number, (index, stimulus, source_row) in enumerate(stimuli, start=1)
+        )
+
+    # -- DataSource ------------------------------------------------------------
+    def _load(self) -> Recording:
+        pid = self._participant_id
+        if self._mapping is not None and isinstance(self._mapping, AllStimuliMapping):
+            raise ERPCoreSourceError(
+                "ERP CORE source labels cannot be stored in Recording.events; "
+                "use load_source_stimuli() for the native Target/Non-target events"
+            )
+        sidecar, _, description, raw, stimuli, n_response = self._load_validated_source()
 
         fs = EXPECTED_SAMPLING_RATE_HZ
         events, unmapped = [], Counter()
-        for trial_number, (index, stimulus) in enumerate(stimuli, start=1):
+        for trial_number, (index, stimulus, source_row) in enumerate(stimuli, start=1):
             label = self._mapping.label_for(stimulus)
             if label is None:
                 unmapped[stimulus.code] += 1
                 continue
+            if not isinstance(label, EventLabel):
+                raise ERPCoreSourceError(
+                    "Recording.events requires IMPRINT EventLabel values; use load_source_stimuli() "
+                    "for ERP CORE source labels"
+                )
             events.append(
                 StimulusEvent(
                     participant_id=pid,
@@ -335,6 +475,7 @@ class ERPCoreSource(DataSource):
                 "n_eeg_channels": len(EXPECTED_EEG_CHANNELS),
                 "n_eog_channels": len(EXPECTED_EOG_CHANNELS),
                 "eog_channels": EXPECTED_EOG_CHANNELS,
+                "eog_blink_channel_names": ("VEOG_lower", "FP2"),
             },
             "events": {
                 "mapping": self._mapping.name,

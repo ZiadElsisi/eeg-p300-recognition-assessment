@@ -65,6 +65,7 @@ def test_synthetic_source_loads_configured_recording():
     assert all(ch.role is ChannelRole.EYE for ch in recording.channels[6:])
     assert recording.events == ()
     assert "condition" not in recording.metadata
+    assert recording.metadata["signal"]["eog_blink_channel_names"] == ("EYE_VERTICAL",)
 
 
 def test_synthetic_source_reproducibility_and_configured_shape():
@@ -98,7 +99,9 @@ def test_synthetic_source_persists_seed_rng_and_effective_config_provenance():
     assert metadata["rng_strategy"] == "sha256-participant-key/seedsequence-v1"
     streams = json.loads(metadata["rng_streams_json"])
     assert streams["root_seed"] == 91
-    assert set(streams["streams"]) == {"brain_noise", "alpha", "line_noise", "drift", "events", "p300", "recognition"}
+    assert set(streams["streams"]) == {
+        "brain_noise", "alpha", "line_noise", "drift", "events", "p300", "recognition"
+    }
     effective = json.loads(metadata["effective_config_json"])
     assert effective["synthetic"]["seed"] == 91
     assert effective["reproducibility"]["default_seed"] == 91

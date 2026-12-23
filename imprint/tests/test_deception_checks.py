@@ -179,6 +179,23 @@ def test_empty_or_insufficient_groups_fail_without_bootstrapping(monkeypatch, gr
     assert result.reason
 
 
+@pytest.mark.parametrize("groups", [None, [], {"": [1.0], "item-b": [2.0]}])
+def test_invalid_group_container_or_item_id_returns_insufficient_data(monkeypatch, groups):
+    monkeypatch.setattr(
+        "imprint.analysis.recognition.bootstrap",
+        lambda *args, **kwargs: pytest.fail("invalid group input must not be bootstrapped"),
+    )
+
+    result = evaluate_irrelevant_vs_irrelevant(
+        groups, config=_config(), rng=np.random.default_rng(18), seed=18
+    )
+
+    assert result.passed is False
+    assert result.status is CheckStatus.INSUFFICIENT_DATA
+    assert result.measured_value is None
+    assert result.reason
+
+
 @pytest.mark.parametrize(
     "bad_group",
     [

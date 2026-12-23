@@ -71,12 +71,12 @@ compare_probe_irrelevance = true
 blink_ratio_difference_threshold = 0.10
 require_significant_fisher_test = true
 remove_category_average_response = true
-  # UNSPECIFIED: significance_level and alternative for Fisher's exact test.
-  # Configure fisher_significance_level and fisher_test_alternative only from
-  # an authoritative scientific protocol; no alpha or direction is assumed.
-# PRELIMINARY: set eog_blink_channel_names to a measured EOG channel, or an
-# ordered [positive, negative] channel pair for a bipolar derivation, once the
-# Imprint acquisition montage is confirmed. No channel identity is assumed.
+# PROVISIONAL Task 24 defaults pending protocol-owner approval.
+fisher_significance_level = 0.05
+fisher_test_alternative = "greater"
+# Leave unset in the shared default; each recording source supplies its own
+# montage. An explicit value here overrides source-specific channel names.
+# Bipolar pairs are ordered [positive, negative].
 # PRELIMINARY experimental detector settings. The 100 uV cutoff is a starting
 # value only; participant-specific ERP CORE settings are not copied here and
 # the local ERP CORE data do not include reference blink flags.

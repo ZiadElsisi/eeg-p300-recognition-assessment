@@ -18,8 +18,8 @@ Test paths below are under `imprint/tests/`. Skipped tests carry a `skip` mark w
 
 Code, in `analysis/pipeline.py`:
 
-1. Uncomment the `EOGRegression` import and `apply_eog_regression()`.
-2. In `preprocess()`, correct the recording before filtering.
+1. `apply_eog_regression()` is ready to use, but nothing calls it.
+2. In `preprocess()`, call it to correct the recording before filtering.
 3. Pass `calibration_recording` through from `measure()` and `analyze()`.
 4. Set `eog_regression_applied=calibration_recording is not None` in the result.
 
@@ -37,7 +37,7 @@ Code:
 
 1. `analysis/recognition.py`: accept `blink_ratio_result`, run `evaluate_blink_countermeasure()` before
    the P300 decision, and set `blink_countermeasure_result` on every returned result.
-2. `analysis/pipeline.py`: uncomment the blink imports and `run_blink_detection()`; import
+2. `analysis/pipeline.py`: `run_blink_detection()` is ready to use; call it from `analyze()`; import
    `evaluate_blink_countermeasure` and `BlinkCountermeasureStatus`; pass the blink result through
    `run_recognition()`; restore its handling in the early inconclusive branch of `analyze()`;
    set `blink_ratio_result` in the result.
@@ -50,8 +50,8 @@ Tests:
   two `calculate_recognition_decision()` calls in `test_deception_checks.py` (restore its `_blink_result()` helper).
 - In `test_recognition_positive` and `test_analyze_end_to_end`, replace the assertions that blink results are `None`.
 
-Before relying on results: confirm the EOG montage and set `blink_correction.eog_blink_channel_names`;
-get protocol approval for `fisher_significance_level` and `fisher_test_alternative`.
+Before relying on results: confirm the EOG montage (synthetic recordings name `EYE_VERTICAL` themselves);
+get protocol approval for `fisher_significance_level`, `fisher_test_alternative` and the minimum of ten eligible trials.
 
 ## Reaction-time checks (10 skipped tests)
 

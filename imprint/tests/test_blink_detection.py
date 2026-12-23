@@ -223,13 +223,13 @@ def test_recording_integration_uses_configured_raw_eog_and_explicit_bipolar_pair
     np.testing.assert_array_equal(recording.data[1], data[1])
 
 
-def test_integration_requires_configured_montage_and_eog_role():
+def test_integration_rejects_missing_channels_and_invalid_eog_roles():
     fs = 250
     stimulus = event("p0", EventLabel.PROBE, 1)
     recording = Recording(
         np.zeros((1, 1000)), fs, (ChannelInfo("signal", ChannelRole.EYE, "V"),), (stimulus,)
     )
-    with pytest.raises(ValueError, match="Configure blink_correction"):
+    with pytest.raises(ValueError, match="Configure blink_correction.eog_blink_channel_names"):
         detect_event_locked_blinks(recording, config=load_config())
     config = load_config(overrides={"blink_correction": {"eog_blink_channel_names": ["missing"]}})
     with pytest.raises(ValueError, match="is missing"):
@@ -238,6 +238,76 @@ def test_integration_requires_configured_montage_and_eog_role():
     no_events = Recording(np.zeros((1, 1000)), fs, (ChannelInfo("signal", ChannelRole.BRAIN, "V"),), (stimulus,))
     with pytest.raises(ValueError, match="EYE role"):
         detect_event_locked_blinks(no_events, config=config)
+    invalid_reference = Recording(
+        np.zeros((2, 1000)),
+        fs,
+        (
+            ChannelInfo("VEOG_lower", ChannelRole.EYE, "V"),
+            ChannelInfo("FP2", ChannelRole.OTHER, "V"),
+        ),
+        (stimulus,),
+    )
+    with pytest.raises(ValueError, match="negative bipolar input must have EYE or BRAIN role"):
+        detect_event_locked_blinks(
+            invalid_reference,
+            config=load_config(overrides={
+                "blink_correction": {"eog_blink_channel_names": ["VEOG_lower", "FP2"]}
+            }),
+        )
+
+
+def test_erp_core_montage_uses_names_subtraction_order_and_volts(monkeypatch):
+    import imprint.analysis.blink as blink_module
+
+    stimulus = event("erp", EventLabel.TARGET, 1)
+    data = np.zeros((3, 1000))
+    data[0, stimulus.sample_index:stimulus.sample_index + 75] = 100e-6
+    data[1, stimulus.sample_index:stimulus.sample_index + 75] = 30e-6
+    data[2, stimulus.sample_index:stimulus.sample_index + 75] = 800e-6
+    recording = Recording(
+        data,
+        250,
+        (
+            ChannelInfo("FP2", ChannelRole.BRAIN, "V"),
+            ChannelInfo("VEOG_lower", ChannelRole.EYE, "V"),
+            ChannelInfo("HEOG_left", ChannelRole.EYE, "V"),
+        ),
+        (stimulus,),
+        metadata={"signal": {"eog_blink_channel_names": ("VEOG_lower", "FP2")}},
+    )
+    seen = {}
+
+    def capture(signal, **kwargs):
+        seen["signal"] = np.array(signal, copy=True)
+        return detect_blink_epoch(signal, **kwargs)
+
+    monkeypatch.setattr(blink_module, "detect_blink_epoch", capture)
+    result = detect_event_locked_blinks(recording, config=load_config())
+
+    np.testing.assert_allclose(seen["signal"], -70e-6)
+    assert np.max(np.abs(seen["signal"])) < 1e-3  # detector receives volts, not microvolts
+    assert result.event_results[0].maximum_peak_to_peak_uv == pytest.approx(0)
+
+
+def test_blink_montage_uses_recording_volts_when_channel_unit_is_omitted():
+    stimulus = event("unit", EventLabel.TARGET, 1)
+    recording = Recording(
+        np.zeros((2, 1000)),
+        250,
+        (
+            ChannelInfo("VEOG_lower", ChannelRole.EYE),
+            ChannelInfo("FP2", ChannelRole.BRAIN, "V"),
+        ),
+        (stimulus,),
+    )
+    result = detect_event_locked_blinks(
+        recording,
+        config=load_config(overrides={
+            "blink_correction": {"eog_blink_channel_names": ["VEOG_lower", "FP2"]}
+        }),
+    )
+
+    assert result.event_results[0].status is BlinkStatus.NEGATIVE
 
 
 def test_picture_interval_outside_recording_boundary_is_counted_unusable():
