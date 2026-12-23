@@ -69,6 +69,7 @@ reaction_time_anomaly_response_policy = "include_all"
 # All PROVISIONAL, not approved by the protocol owner.
 channels = ["EYE_VERTICAL"]        # One eye channel, or two for first minus second.
 blink_threshold_uv = 100.0         # A larger change within one window counts as a blink.
+time_after_picture_ms = 1000.0     # Look for blinks this long after a picture appears; most come about 600 ms after it.
 window_ms = 100.0
 window_step_ms = 25.0
 minimum_trials = 10                # Usable Probe and Irrelevance pictures, each.
@@ -155,6 +156,8 @@ blink_size_sd_uv = 40.0
 blink_duration_range_ms = [200.0, 400.0]
 blink_delay_ms = 600.0                 # Ordinary blinks start about this long after a picture appears.
 blink_delay_sd_ms = 200.0              # ASSUMPTION.
+deliberate_blink_chance = 0.60         # ASSUMPTION: deliberate blinkers also blink on this share of Probe pictures.
+deliberate_blink_delay_range_ms = [300.0, 600.0] # When those blinks start: during the P300.
 eye_movement_max_uv = 30.0             # Largest change in EYE_HORIZONTAL; 0 switches movements off.
 eye_movement_interval_s = 3.0          # ASSUMPTION: average time between two movements.
 

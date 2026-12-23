@@ -16,7 +16,7 @@ from imprint.config.settings import EpochSettings
 class EpochBatch:
     """A collection of EEG epochs with their original event identities."""
 
-    data: np.ndarray
+    data: np.ndarray ## 3 Dimention array (epoch,channel,sample)
     sampling_rate_hz: float
     events: tuple
     channels: tuple = ()

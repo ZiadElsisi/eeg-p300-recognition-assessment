@@ -21,6 +21,7 @@ from ...config.settings import ImprintConfig, SyntheticSettings
 from ...core.events import StimulusEvent
 from ...core.randomness import RNGPlan
 from ...core.recording import ChannelInfo
+from .eye_signals import generate_eye_signals
 from .p300_generation import P300ResponseProfile, generate_p300_component
 """
 This is a type alias.
@@ -80,6 +81,7 @@ def generate_recording_data(
     channels: tuple[ChannelInfo, ...] | None = None,
     p300_profile: P300ResponseProfile | None = None,
     duration_s: float | None = None,
+    extra_probe_blink_chance: float = 0.0,
 ) -> np.ndarray:
     """Return synthetic continuous EEG: (channels, samples), float64, volts.
 
@@ -127,4 +129,14 @@ def generate_recording_data(
         if p300.shape != data.shape:
             raise ValueError(f"P300 component shape {p300.shape} does not match recording shape {data.shape}")
         data += p300
+    if events and channels is not None and isinstance(config_input, ImprintConfig): ## Blinks come after pictures, so they need events
+        data += generate_eye_signals(
+            n_samples=n_samples,
+            sampling_rate_hz=sampling_rate,
+            channels=channels,
+            events=events,
+            settings=config_input.synthetic_eye,
+            rng=RNGPlan(config_input.synthetic.seed if seed is None else seed, participant_id).generator("eye_signals"),
+            extra_probe_blink_chance=extra_probe_blink_chance,
+        )
     return data

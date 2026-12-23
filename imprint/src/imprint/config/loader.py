@@ -162,12 +162,13 @@ def _build_config(data: object) -> ImprintConfig:
 
     blink_data = _is_dict(root["blink_check"], "blink_check")
     _reject_unknown_keys(blink_data, "blink_check", {
-        "channels", "blink_threshold_uv", "window_ms", "window_step_ms", "minimum_trials",
+        "channels", "blink_threshold_uv", "time_after_picture_ms", "window_ms", "window_step_ms", "minimum_trials",
         "share_difference_threshold", "significance_level",
     })
     blink_check = BlinkCheckSettings(
         channels=_as_tuple(_required(blink_data, "blink_check", "channels")),
         blink_threshold_uv=_required(blink_data, "blink_check", "blink_threshold_uv"),
+        time_after_picture_ms=_required(blink_data, "blink_check", "time_after_picture_ms"),
         window_ms=_required(blink_data, "blink_check", "window_ms"),
         window_step_ms=_required(blink_data, "blink_check", "window_step_ms"),
         minimum_trials=_required(blink_data, "blink_check", "minimum_trials"),
@@ -318,6 +319,7 @@ def _build_config(data: object) -> ImprintConfig:
     _reject_unknown_keys(eye_data, "synthetic_eye", {
         "blinks_per_minute", "blink_rate_spread", "blink_size_uv", "blink_size_sd_uv",
         "blink_duration_range_ms", "blink_delay_ms", "blink_delay_sd_ms", "blink_shares",
+        "deliberate_blink_chance", "deliberate_blink_delay_range_ms",
         "eye_movement_max_uv", "eye_movement_interval_s", "eye_movement_shares",
     })
     blink_shares_data = _is_dict(_required(eye_data, "synthetic_eye", "blink_shares"), "synthetic_eye.blink_shares")
@@ -333,6 +335,8 @@ def _build_config(data: object) -> ImprintConfig:
         blink_delay_ms=_required(eye_data, "synthetic_eye", "blink_delay_ms"),
         blink_delay_sd_ms=_required(eye_data, "synthetic_eye", "blink_delay_sd_ms"),
         blink_shares=tuple(blink_shares_data.items()),
+        deliberate_blink_chance=_required(eye_data, "synthetic_eye", "deliberate_blink_chance"),
+        deliberate_blink_delay_range_ms=_as_tuple(_required(eye_data, "synthetic_eye", "deliberate_blink_delay_range_ms")),
         eye_movement_max_uv=_required(eye_data, "synthetic_eye", "eye_movement_max_uv"),
         eye_movement_interval_s=_required(eye_data, "synthetic_eye", "eye_movement_interval_s"),
         eye_movement_shares=tuple(movement_shares_data.items()),

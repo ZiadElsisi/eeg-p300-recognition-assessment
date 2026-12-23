@@ -183,7 +183,7 @@ def generate_p300_component(
             -((relative_time - latency_seconds) ** 2) / (2.0 * sigma_seconds**2)
         )
         # Add this event to every brain channel with its configured relative
-        # gain. Eye channels are intentionally left for a future artifact model.
+        # gain. Eye channels get no P300; eye_signals.py makes their signal.
         for channel_index, channel in enumerate(channels):
             if channel.role is ChannelRole.BRAIN:
                 stop = start + len(waveform)

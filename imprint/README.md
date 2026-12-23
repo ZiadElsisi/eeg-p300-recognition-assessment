@@ -64,7 +64,7 @@ The current provisional condition mapping is:
 | Innocent | Probe and Irrelevance amplitudes match; Target receives a response. |
 | Countermeasures | Knowing profile plus a seeded selection of Irrelevance pictures (one by default); every trial of a selected picture is elevated to a Probe-like amplitude. This is a simplified scenario, not a behavioral model. |
 | Inattentive | Probe, Irrelevance, and Target amplitudes are scaled down, weakening the attention-check response. |
-| Deliberate Probe Blinkers | Same neural response profile as Knowing; no blink artifact is generated. |
+| Deliberate Probe Blinkers | Same neural response profile as Knowing, plus extra blinks on about 60% of Probe pictures. The analysis does not know this label: more blinks on Probe than on Irrelevance pictures give an inconclusive result. |
 
 The default provisional model uses a 400 ms peak latency, 100 ms Gaussian width, 8 µV recognized/Target responses, 2 µV baseline responses, 0.5 µV trial amplitude standard deviation, and 0 ms latency jitter. Pz receives the largest configured gain, other brain channels receive smaller per-name gains, and eye channels receive none. These values exist to control reproducible test simulations; they are not claims about validated physiology.
 

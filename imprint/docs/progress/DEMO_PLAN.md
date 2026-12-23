@@ -43,9 +43,10 @@ All agreed with Ziad on 2026-12-23.
 | Eye signals | Everyone blinks and moves their eyes naturally, and some of it leaks into the brain channels. Deliberate blinkers blink more on Probe pictures. Every session gets a calibration recording |
 | Eye signal values | See [Eye signal values](#eye-signal-values) |
 | Deliberate blinkers | They blink normally, and also on about 60% of Probe pictures (an assumption), starting 0.3 to 0.6 seconds after the picture. See [Blink check timing](#blink-check-timing) |
-| Blink check | It will look at the first 1 second after each picture instead of 0.3, as its own setting in `default.toml`. This changes an earlier rule, so tell Jasmine and get supervisor approval with the other blink settings |
+| Blink check | It looks at the first 1 second after each picture instead of 0.3, as its own setting in `default.toml`. This changes an earlier rule, so tell Jasmine and get supervisor approval with the other blink settings |
 | Calibration recording | 1 minute per session: half repeated blinks, half side-to-side eye movements. The amounts are learned from the calibration filtered to 0.5 to 6 Hz, and the cleaning is applied to the full session signal. When a session has a calibration recording, the eye signal is always removed and the report says so. See [Calibration test](#calibration-test) |
 | Measuring accuracy again | 750 new simulated people, 150 of each type, with and without eye signals. Report the results as they are. If a setting changes because of them, test again on new people. The result replaces the old 85.29%. See [Accuracy preview](#accuracy-preview) |
+| What a blink detection means | "Deliberate blinker" is only the name of a simulated condition, used when the data is created. The analysis cannot know intent, so someone who blinks more on Probe than on Irrelevance pictures gets "Inconclusive", and the reason gives only the blink counts |
 | Ordinary blinks | Mostly after pictures, for every participant |
 | Signal storage | EDF+ holds the signals and the picture times |
 | Database contents | Participants, sessions, EDF+ file locations, settings, check results and decisions. True answers go in a separate table that the analysis never reads |
@@ -59,7 +60,7 @@ All agreed with Ziad on 2026-12-23.
 - A full simulated session was saved as EDF+ and read back: all 480 pictures were there, the signal differed by less than 0.01 µV, and the file was 4.8 MB. `edfio` 0.4.18 is installed in the shared environment.
 - Analysing one session takes about 0.15 seconds, so the decision can appear as soon as playback ends.
 - The filter used by the analysis needs the whole recording. The moving signal on the screen needs its own display filter, and the official decision comes at the end.
-- The simulated eye channels hold only background noise today. Deliberate blinkers are therefore analysed like people who know the Probe, and get "Recognise".
+- Simulated sessions contain ordinary blinks and sideways eye movements, and deliberate blinkers blink more on Probe. The blink check catches most of them, and they get "Inconclusive".
 - PostgreSQL is not installed on the demo computer. Docker is, and can run it.
 - The older LDA in `src/models/` at the repository root was trained on a public speller dataset. It cannot be used as it is.
 
@@ -70,10 +71,10 @@ Ziad approved these steps on 2026-12-23. They can start before the other questio
 | Step | What | Status |
 |---|---|---|
 | 1 | Add the blink settings to `configs/default.toml` and check them when they are loaded | Done |
-| 2 | Create ordinary blinks and sideways eye movements in the simulator | Next |
-| 3 | Add the extra Probe blinks of deliberate blinkers | |
-| 4 | Make the blink check look at 1 second after each picture | |
-| 5 | Add the calibration recording and learn the amounts from its 0.5 to 6 Hz part | |
+| 2 | Create ordinary blinks and sideways eye movements in the simulator | Done |
+| 3 | Add the extra Probe blinks of deliberate blinkers | Done |
+| 4 | Make the blink check look at 1 second after each picture | Done |
+| 5 | Add the calibration recording and learn the amounts from its 0.5 to 6 Hz part | Next |
 | 6 | Measure accuracy again | |
 | 7 | Run all tests, finish the docs, tell Jasmine and ask for supervisor approval | |
 
@@ -155,11 +156,11 @@ Four more values were chosen when the settings were built, because no published 
 
 ## Blink check timing
 
-Why the blink check will look at 1 second. Today it looks only at the first 300 ms, while the picture is shown, but published studies put most blinks about 600 ms after a picture. The P300 is measured from 300 to 600 ms, so late blinks fall where they can hide it.
+Why the blink check looks at 1 second. It used to look only at the first 300 ms, while the picture is shown, but published studies put most blinks about 600 ms after a picture. The P300 is measured from 300 to 600 ms, so late blinks fall where they can change it.
 
 In a rough test on 2026-12-23, 60 simulated people per row blinked on 60% of Probe pictures, on top of ordinary blinking at random times:
 
-| Deliberate blinks start | Caught when checking 300 ms (now) | Caught when checking 1000 ms |
+| Deliberate blinks start | Caught when checking 300 ms (before) | Caught when checking 1000 ms |
 |---|---|---|
 | No deliberate blinks | 0 of 60 | 1 of 60 |
 | 100 or 200 ms after the picture | 60 of 60 | 60 of 60 |
@@ -167,6 +168,16 @@ In a rough test on 2026-12-23, 60 simulated people per row blinked on 60% of Pro
 | 450 or 600 ms | 0 of 60 | 60 of 60 |
 
 The longer check wrongly flagged 1 of 60 people without deliberate blinks. Measure this again with more people. The expected result for a deliberate blinker is "Inconclusive".
+
+**Why it matters even when nobody means to cheat.** The same 60 simulated people who do not know the Probe were tested with three ways of blinking, before the check looked at 1 second:
+
+| How they blink | Wrongly called "Recognise" |
+|---|---|
+| Normally | 3 of 60 |
+| A lot, after all pictures | 3 of 60 |
+| Extra, after about 60% of Probe pictures | 19 of 60 |
+
+Blinking a lot changes nothing, because it affects Probe and Irrelevance pictures equally. Extra blinks on Probe look like a larger P300 at `Pz`. The check therefore protects the comparison; it does not judge intent.
 
 ## Calibration test
 

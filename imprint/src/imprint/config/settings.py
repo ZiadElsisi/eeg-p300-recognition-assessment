@@ -179,6 +179,8 @@ class SyntheticEyeSettings:
     blink_delay_ms: float
     blink_delay_sd_ms: float
     blink_shares: tuple[tuple[str, float], ...]
+    deliberate_blink_chance: float
+    deliberate_blink_delay_range_ms: tuple[float, float]
     eye_movement_max_uv: float
     eye_movement_interval_s: float
     eye_movement_shares: tuple[tuple[str, float], ...]
@@ -196,6 +198,14 @@ class SyntheticEyeSettings:
         durations = [finite_real("synthetic_eye.blink_duration_range_ms", value) for value in self.blink_duration_range_ms]
         if len(durations) != 2 or not 0 < durations[0] <= durations[1]:
             raise ValueError("synthetic_eye.blink_duration_range_ms must be a positive minimum and a maximum")
+
+        fraction("synthetic_eye.deliberate_blink_chance", self.deliberate_blink_chance)
+        delays = [
+            finite_real("synthetic_eye.deliberate_blink_delay_range_ms", value)
+            for value in self.deliberate_blink_delay_range_ms
+        ]
+        if len(delays) != 2 or not 0 <= delays[0] <= delays[1]:
+            raise ValueError("synthetic_eye.deliberate_blink_delay_range_ms must be a non-negative minimum and a maximum")
 
         for channel, share in self.blink_shares:
             fraction(f"synthetic_eye.blink_shares.{channel}", share)
@@ -233,6 +243,7 @@ class BlinkCheckSettings:
 
     channels: tuple[str, ...]
     blink_threshold_uv: float
+    time_after_picture_ms: float
     window_ms: float
     window_step_ms: float
     minimum_trials: int
@@ -247,11 +258,13 @@ class BlinkCheckSettings:
             or len(set(self.channels)) != len(self.channels)
         ):
             raise ValueError("blink_check.channels must be one or two different channel names")
-        for name in ("blink_threshold_uv", "window_ms", "window_step_ms"):
+        for name in ("blink_threshold_uv", "time_after_picture_ms", "window_ms", "window_step_ms"):
             if finite_real(f"blink_check.{name}", getattr(self, name)) <= 0:
                 raise ValueError(f"blink_check.{name} must be positive")
         if self.window_step_ms > self.window_ms:
             raise ValueError("blink_check.window_step_ms must not exceed blink_check.window_ms")
+        if self.window_ms > self.time_after_picture_ms:
+            raise ValueError("blink_check.window_ms must not exceed blink_check.time_after_picture_ms")
         positive_int("blink_check.minimum_trials", self.minimum_trials)
         fraction("blink_check.share_difference_threshold", self.share_difference_threshold)
         if not 0 < finite_real("blink_check.significance_level", self.significance_level) < 1:
@@ -480,8 +493,9 @@ class ImprintConfig:
         if self.p300.channel != self.signal.primary_p300_channel:
             raise ValueError("p300.channel must match signal.primary_p300_channel")
 
-        if self.blink_check.window_ms > self.session.picture_duration_ms:
-            raise ValueError("blink_check.window_ms must not exceed session.picture_duration_ms")
+        ## Otherwise a blink after the next picture would be counted for this one
+        if self.blink_check.time_after_picture_ms > self.session.inter_picture_interval_min_seconds * 1000:
+            raise ValueError("blink_check.time_after_picture_ms must not exceed session.inter_picture_interval_min_seconds")
         if self.synthetic.sampling_rate != self.signal.sampling_rate:
             raise ValueError("synthetic sampling rate must match signal.sampling_rate")
         if self.synthetic.seed != self.reproducibility.default_seed:

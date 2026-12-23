@@ -82,16 +82,22 @@ def _one_picture_shape(shape):
 
 
 def test_slow_drift_is_not_a_blink():
-    # 200 uV over the 300 ms picture, but only about 67 uV inside any 100 ms window.
+    # 200 uV over 300 ms, but only about 67 uV inside any 100 ms window.
     drift = np.minimum(np.arange(250) / 75, 1) * 200e-6
     assert check_blinks(_one_picture_shape(drift), load_config()).measured_value == 0.0
 
 
-@pytest.mark.parametrize("sample, share", [(74, 1.0), (75, 0.0)])
-def test_only_the_time_the_picture_is_shown_counts(sample, share):
+@pytest.mark.parametrize("time_ms, sample, share", [
+    (1000, 150, 1.0),  # 600 ms after the picture, when most blinks come
+    (1000, 249, 1.0),
+    (300, 74, 1.0),
+    (300, 75, 0.0),
+])
+def test_only_the_configured_time_after_a_picture_counts(time_ms, sample, share):
     trace = np.zeros(250)
     trace[sample] = 200e-6
-    assert check_blinks(_one_picture_shape(trace), load_config()).measured_value == share
+    config = load_config(overrides={"blink_check": {"time_after_picture_ms": time_ms}})
+    assert check_blinks(_one_picture_shape(trace), config).measured_value == share
 
 
 def test_two_channels_are_read_as_first_minus_second():

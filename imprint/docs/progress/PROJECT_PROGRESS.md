@@ -26,7 +26,7 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | Blink check | Working in the pipeline; see [EOG_AND_BLINK_LOGIC.md](../EOG_AND_BLINK_LOGIC.md) |
 | EOG regression | Working in the pipeline when a calibration recording is given; the simulator does not make one yet |
 | ERP Core P3 source adapter | Written and tested; the raw dataset is not in the project |
-| Blink simulation | Settings only; the simulator does not use them yet |
+| Blink simulation | Ordinary blinks, sideways eye movements and the extra Probe blinks of deliberate blinkers work. The blink check catches most of the deliberate blinkers. The calibration recording is not started |
 | Command line, hardware input, learned recording quality | Not started |
 
 **Latest test run (2026-12-23):** 489 passed, 10 skipped, 0 failed. The skipped tests cover the reaction-time checks, which are switched off.
@@ -73,7 +73,7 @@ flowchart LR
 
 **Scientific**
 - Nothing has been validated on real Imprint recordings.
-- The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, and no blink simulation.
+- The P300 shape, amplitudes, timing and channel gains are assumptions. There is no model of spatial covariance, channel coupling or differences between participants, except in how often they blink. The size, timing and spread of blinks and eye movements are provisional.
 - The pipeline is told whether recording quality is acceptable; it does not work it out.
 - The blink check and EOG regression are untested on real Imprint recordings, and all `[blink_check]` settings are provisional. The physical eye channels, their polarity and blink labels are unknown.
 - Regression can remove real brain activity that resembles the eye signal.
@@ -101,7 +101,7 @@ The rest is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AU
 | Decide whether to reconnect the reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Validate blink ratios (Task 23) | EOG montage, reference and polarity; blind-labelled Imprint recordings; one rule for Probe and Irrelevance |
 | Approve the reaction-time rules (Task 25) | Trial choice, correctness, thresholds, missing data and the effect on the decision; then real response data |
-| Add simulated blinks and a calibration recording (Task 08) | In progress: the settings exist, the simulation does not. See the steps in [DEMO_PLAN.md](DEMO_PLAN.md#eye-signal-steps). Until then, no simulated session exercises the blink check or EOG regression |
+| Add simulated blinks and a calibration recording (Task 08) | In progress; see the steps in [DEMO_PLAN.md](DEMO_PLAN.md#eye-signal-steps). Blinks and eye movements exist and exercise the blink check. There is no simulated calibration recording, so EOG regression is not exercised |
 | Approve the blink check settings (Task 24) | Protocol approval of the values in `[blink_check]` |
 | Finish checking the ERP Core adapter (Task 30) | A repeatable load check with the real dataset |
 | Add recording-quality assessment (Task 30) | Blind quality labels and a model validated by participant. Do not train it on conditions or recognition results |

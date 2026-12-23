@@ -21,6 +21,7 @@ STREAM_IDS = {
     "events": 4,
     "p300": 5,
     "recognition": 6,
+    "eye_signals": 7,
 }
 
 
@@ -74,7 +75,7 @@ class RNGPlan:
         return {
             "root_seed": self.root_seed,
             "strategy": RNG_STRATEGY,
-            "generator_version": "imprint.synthetic.background-p300.v2",
+            "generator_version": "imprint.synthetic.background-p300.v3",
             "numpy_version": np.__version__,
             "participant_key": list(self._participant_key),
             "bit_generator": "PCG64",

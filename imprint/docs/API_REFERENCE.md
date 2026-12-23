@@ -73,14 +73,14 @@ The package also re-exports `load_config`, `default_config_path` and every setti
 | `ArtifactRejectionSettings` | `[artifact_rejection]` | Peak-to-peak threshold (µV), brain-channels-only flag, whether a fully rejected recording is inconclusive. |
 | `P300Settings` | `[p300]` | Channel and window (ms). Only `mean_amplitude` is supported. |
 | `BootstrapSettings` | `[bootstrap]` | Iterations, recognition threshold, minimum Probe epochs, `with_replacement` (default) or `without_replacement`. |
-| `BlinkCheckSettings` | `[blink_check]` | Eye channel or pair, blink threshold and window, minimum pictures, share difference and significance level. The window must fit within the picture time. |
+| `BlinkCheckSettings` | `[blink_check]` | Eye channel or pair, blink threshold, time to look after each picture, window, minimum pictures, share difference and significance level. The window must fit within the time after the picture, which must not be longer than the shortest interval between pictures. |
 | `CountermeasureSettings` | `[countermeasure]` | Irrelevance comparison threshold and the reaction-time difference rule (50 ms, minimum trials). |
 | `AttentionEvaluationSettings` | `[attention_evaluation]` | Attention threshold (0–1). |
 | `AdditionalDeceptionChecksSettings` | `[additional_deception_checks]` | Irrelevance-vs-Irrelevance threshold and reaction-time anomaly settings. |
 | `SessionSettings` | `[session]` | Experiment design: pictures, repetitions, blocks, timing. |
 | `SyntheticSettings` | `[synthetic]` | Noise amplitudes and bands for synthetic EEG. Channel count, rate and seed come from other sections. |
 | `SyntheticP300Settings` | `[synthetic_p300]` | Simulated P300 latency, width, amplitudes and channel gains. |
-| `SyntheticEyeSettings` | `[synthetic_eye]` | Simulated blinks and sideways eye movements: rate, size, length, timing and the share that reaches each brain channel. The simulator does not use them yet. |
+| `SyntheticEyeSettings` | `[synthetic_eye]` | Simulated blinks and sideways eye movements: rate, size, length, timing, the share that reaches each brain channel, and how often deliberate blinkers blink on Probe. |
 | `ReproducibilitySettings` | `[reproducibility]` | Default seed and provenance capture flags. |
 | `ImprintConfig` | whole file | All of the above plus reporting settings. Also checks consistency between sections. |
 
@@ -249,6 +249,7 @@ Internal: `_validate_amplitudes`.
 | `evaluate_probe_count(probe_count, *, config) -> CheckResult` | At least 10 Probe epochs. |
 | `evaluate_recording_quality(quality_passed) -> CheckResult` | Wraps the caller's quality flag. |
 | `evaluate_attention(target_amplitudes, irrelevance_amplitudes, *, config, rng, seed) -> CheckResult` | Bootstraps Target against Irrelevance; passes if the rate is at least 0.8. |
+| `insufficient(threshold, reason) -> CheckResult` | Builds the `INSUFFICIENT_DATA` result. Also used by `blink_check.py`. |
 | `evaluate_irrelevant_vs_irrelevant(irrelevance_dict, *, config, rng, seed) -> CheckResult` | Compares each Irrelevance item with all the others pooled. The first item reaching 0.99 gives `DETECTED`. Fewer than two items or bad data gives `INSUFFICIENT_DATA`. |
 
 Internal: `_validate_dependencies`.
@@ -270,7 +271,7 @@ Internal: `_validate_dependencies`.
 |---|---|
 | `check_blinks(recording, config) -> CheckResult` | Compares the share of Probe and Irrelevance pictures with a blink. `DETECTED`, `PASSED` or `INSUFFICIENT_DATA`; the reason gives the counts and p-value. Raises `ValueError` if the first configured channel is not an eye channel. |
 
-Internal: `_eye_signal`, `_has_blink`, `_samples`, `_insufficient`. See [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md).
+Internal: `_eye_signal`, `_has_blink`, `_samples`. See [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md).
 
 ### `analysis/reaction_time.py` (not used by the pipeline)
 
@@ -293,8 +294,8 @@ Generates reproducible fake EEG for testing. Amplitudes are provisional model se
 
 | API | What it does |
 |---|---|
-| `SyntheticDataSource(config=None, *, events=(), participant_id=None, recording_id=None, seed=None, p300_profile=None)` | A `DataSource` producing one synthetic `Recording`. A `p300_profile` without `events` raises `ValueError`. |
-| `.load() -> Recording` | Six brain and two eye channels of background noise, plus P300 responses if a profile is given. Metadata records the seed, random streams and effective config. Without `eye_channels` configured, the eye channels are named `EYE_HORIZONTAL` and `EYE_VERTICAL`. |
+| `SyntheticDataSource(config=None, *, events=(), participant_id=None, recording_id=None, seed=None, p300_profile=None, extra_probe_blink_chance=0.0)` | A `DataSource` producing one synthetic `Recording`. A `p300_profile` without `events` raises `ValueError`. `extra_probe_blink_chance` is the chance of an extra blink after each Probe picture; it is not saved in the metadata. |
+| `.load() -> Recording` | Six brain and two eye channels of background noise. With events, also ordinary blinks and sideways eye movements. With a profile, also P300 responses. Metadata records the seed, random streams and effective config. Without `eye_channels` configured, the eye channels are named `EYE_HORIZONTAL` and `EYE_VERTICAL`. |
 
 Internal: `_channel_metadata`, `_load`.
 
@@ -302,7 +303,7 @@ Internal: `_channel_metadata`, `_load`.
 
 | API | What it does |
 |---|---|
-| `generate_recording_data(cfg=None, *, seed=None, participant_id=None, events=(), channels=None, p300_profile=None, duration_s=None) -> ndarray` | Sums all background components and the optional P300 component. |
+| `generate_recording_data(cfg=None, *, seed=None, participant_id=None, events=(), channels=None, p300_profile=None, duration_s=None, extra_probe_blink_chance=0.0) -> ndarray` | Sums all background components, the optional P300 component and, with events, the eye signals. |
 | `generate_components(cfg, *, seed=None, participant_id=None, n_samples=None) -> dict` | Returns `brain_noise`, `alpha`, `line_noise` and `drift` separately. |
 | `generate_base_recording(cfg, *, n_samples=None) -> ndarray` | An all-zero array of the right shape. |
 
@@ -320,6 +321,14 @@ Internal: `_synthetic_settings` accepts either config type.
 | `slow_drift(cfg, rng, n_samples=None)` | Sum of very low-frequency sines scaled to the configured peak. |
 
 Internal: `_sample_count`.
+
+### `eye_signals.py`
+
+| API | What it does |
+|---|---|
+| `generate_eye_signals(*, n_samples, sampling_rate_hz, channels, events, settings, rng, extra_probe_blink_chance=0.0) -> ndarray` | Returns blinks and sideways eye movements as `(channels, samples)` in volts. Movements go to the first eye channel, blinks to the second, and each brain channel gets its configured share of both. Ordinary blinks follow pictures of any type; extra blinks follow Probe pictures only. Blinks that overlap do not add up. Raises `ValueError` unless there are exactly two eye channels. |
+
+Internal: `_ordinary_blinks`, `_probe_blinks`, `_add_blink`, `_eye_movements`.
 
 ### `p300_generation.py`
 
@@ -403,6 +412,7 @@ The only place that knows the true condition of a simulated participant. The ana
 | API | What it does |
 |---|---|
 | `response_profile_for_condition(condition, settings) -> P300ResponseProfile` | Turns a condition into amplitudes. Innocent: Probe equals Irrelevance. Countermeasures: every trial of the selected Irrelevance pictures raised (one picture by default). Inattentive: everything scaled down. Knowing and blinkers: larger Probe. |
+| `extra_probe_blink_chance(condition, settings) -> float` | `deliberate_blink_chance` for `DELIBERATE_PROBE_BLINKERS`, otherwise 0. |
 | `generate_recordings_for_cohort(config, cohort, events_by_participant=None, *, seed=None) -> dict[str, Recording]` | One recording per participant, carrying no condition labels, creating schedules if none are given. |
 
 ### `study.py`

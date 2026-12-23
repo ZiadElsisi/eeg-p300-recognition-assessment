@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from ..config.settings import ImprintConfig, SyntheticP300Settings
+from ..config.settings import ImprintConfig, SyntheticEyeSettings, SyntheticP300Settings
 from ..core.events import StimulusEvent
 from ..core.randomness import validate_seed
 from ..core.recording import Recording
@@ -64,6 +64,13 @@ def response_profile_for_condition(
     )
 
 
+def extra_probe_blink_chance(condition: ParticipantCondition, settings: SyntheticEyeSettings) -> float:
+    """Return the chance of an extra blink after each Probe picture; 0 unless they blink on purpose."""
+    if condition is ParticipantCondition.DELIBERATE_PROBE_BLINKERS:
+        return settings.deliberate_blink_chance
+    return 0.0
+
+
 def generate_recordings_for_cohort(
     config: ImprintConfig,
     cohort: ParticipantCohort,
@@ -112,6 +119,7 @@ def generate_recordings_for_cohort(
             events=events,
             seed=actual_seed,
             p300_profile=profile,
+            extra_probe_blink_chance=extra_probe_blink_chance(participant.condition, config.synthetic_eye),
         ).load()
         if recording.events != events:
             raise RuntimeError("generated Recording did not preserve its complete stimulus schedule")
@@ -119,4 +127,4 @@ def generate_recordings_for_cohort(
     return recordings
 
 
-__all__ = ["generate_recordings_for_cohort", "response_profile_for_condition"]
+__all__ = ["extra_probe_blink_chance", "generate_recordings_for_cohort", "response_profile_for_condition"]
