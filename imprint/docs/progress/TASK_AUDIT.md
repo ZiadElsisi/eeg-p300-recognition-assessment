@@ -99,7 +99,7 @@ These describe earlier versions of the code, including failures since fixed.
 
 ## Highest-priority follow-ups
 
-1. Measure accuracy again with simulated blinks and calibration. Decide whether to reconnect the reaction-time checks; restore their code and tests and update the old calls when doing so.
+1. Decide whether to reconnect the reaction-time checks; restore their code and tests and update the old calls when doing so.
 2. Obtain protocol-owner decisions for Task 24 Fisher alpha/alternative/minimum-data policy and Task 25 RT trial/category/correctness/threshold/missing-data semantics.
 3. Validate Tasks 22–23 with a confirmed montage, real IMPRINT recordings and independent blink reference labels.
 4. Add a reproducible ERP Core dataset-load check. Check the inspection report's wording about metadata-only participants.

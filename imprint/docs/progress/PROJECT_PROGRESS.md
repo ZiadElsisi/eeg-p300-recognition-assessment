@@ -31,7 +31,7 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 
 **Latest test run (2026-12-23):** 495 passed, 0 skipped, 0 failed. The reaction-time checks and the ERP Core reaction-time parser have no tests.
 
-**Results so far are synthetic only.** The latest 600-participant run (2026-12-11, sampling with replacement) reached 85.29% accuracy over 272 conclusive Knows / Does-not-know participants, with 28 inconclusive. It does not show how Imprint performs on real EEG. The full figures are in the changelog.
+**Results so far are synthetic only.** The full system, with simulated blinks and calibration, reached 94.79% accuracy over 1,133 conclusive Knows / Does-not-know participants, with 67 inconclusive (2026-12-23). Single groups of 300 ranged from 91% to 97%. It does not show how Imprint performs on real EEG. The figures, and why they are higher than the earlier 85.29%, are in [DEMO_PLAN.md](DEMO_PLAN.md#accuracy-results).
 
 ## How data flows
 
@@ -101,7 +101,7 @@ The rest is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AU
 | Decide whether to reconnect the reaction-time checks | [reenabling-checks.md](../guides/reenabling-checks.md) |
 | Validate blink ratios (Task 23) | EOG montage, reference and polarity; blind-labelled Imprint recordings; one rule for Probe and Irrelevance |
 | Approve the reaction-time rules (Task 25) | Trial choice, correctness, thresholds, missing data and the effect on the decision; then real response data |
-| Measure accuracy again with simulated blinks and calibration | Next; see the steps in [DEMO_PLAN.md](DEMO_PLAN.md#eye-signal-steps). The published 85.29% was measured before simulated people blinked |
+| Get supervisor approval for the blink settings, and tell Jasmine about the 1-second blink check | Next; see the steps in [DEMO_PLAN.md](DEMO_PLAN.md#eye-signal-steps) |
 | Approve the blink check settings (Task 24) | Protocol approval of the values in `[blink_check]` |
 | Finish checking the ERP Core adapter (Task 30) | A repeatable load check with the real dataset |
 | Add recording-quality assessment (Task 30) | Blind quality labels and a model validated by participant. Do not train it on conditions or recognition results |

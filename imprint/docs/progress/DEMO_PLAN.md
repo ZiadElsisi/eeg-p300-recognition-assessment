@@ -6,7 +6,7 @@ The map from today's code to a plan for the examiner demo. It lists what is deci
 
 ## Destination
 
-One approved, written build plan for four parts, in this order. No code is written before the plan is approved, except the [eye signal steps](#eye-signal-steps), which Ziad approved first.
+One approved, written build plan for four parts, in this order. No code is written before the plan is approved, except the [eye signal steps](#eye-signal-steps) and the [EDF+ tickets](#edf-tickets), which Ziad approved first.
 
 1. **Eye signals** in the simulated sessions
 2. **EDF+ files** for the signals
@@ -19,7 +19,7 @@ Parts 1 to 3 are the must-haves: the demo is complete without part 4.
 
 - **Time:** plan for less than three weeks until the exam date is known.
 - **Working method:** settle one open question at a time, with Ziad. Add the answer to "Decisions so far" and remove the question from the open list.
-- **Files:** this document is the only place for the plan. Do not create a file for each question or use GitHub issues.
+- **Files:** decisions and open questions stay in this document. Do not create a file for each question. GitHub issues are only for approved building work, such as the [EDF+ tickets](#edf-tickets).
 - **Existing rules still apply:** settings go through `ImprintConfig`, true answers stay in `evaluation/`, and no recordings or reports are committed. See [AGENTS.md](../../AGENTS.md).
 - **The analysis package must not depend on a web page or a database** ([architecture](../Imprint_System_Architecture_IMPRINT-02.md), section 15).
 
@@ -45,10 +45,11 @@ All agreed with Ziad on 2026-12-23.
 | Deliberate blinkers | They blink normally, and also on about 60% of Probe pictures (an assumption), starting 0.3 to 0.6 seconds after the picture. See [Blink check timing](#blink-check-timing) |
 | Blink check | It looks at the first 1 second after each picture instead of 0.3, as its own setting in `default.toml`. This changes an earlier rule, so tell Jasmine and get supervisor approval with the other blink settings |
 | Calibration recording | 1 minute per session: half repeated blinks, half side-to-side eye movements. The amounts are learned from the calibration filtered to 0.5 to 6 Hz, and the cleaning is applied to the full session signal. When a session has a calibration recording, the eye signal is always removed and the report says so. See [Calibration test](#calibration-test) |
-| Measuring accuracy again | 750 new simulated people, 150 of each type, with and without eye signals. Report the results as they are. If a setting changes because of them, test again on new people. The result replaces the old 85.29%. See [Accuracy preview](#accuracy-preview) |
+| Measuring accuracy again | 750 new simulated people, 150 of each type, with and without eye signals. Report the results as they are. If a setting changes because of them, test again on new people. The result replaces the old 85.29%. See [Accuracy results](#accuracy-results) |
 | What a blink detection means | "Deliberate blinker" is only the name of a simulated condition, used when the data is created. The analysis cannot know intent, so someone who blinks more on Probe than on Irrelevance pictures gets "Inconclusive", and the reason gives only the blink counts |
 | Ordinary blinks | Mostly after pictures, for every participant |
-| Signal storage | EDF+ holds the signals and the picture times |
+| Signal storage | EDF+ holds the signals and the picture times. Two files per person, the session and its calibration, with a range of ±1000 µV and only a code in the name. The reader and writer go in one file, `src/imprint/data/edf.py`. Git must ignore the folder, and the files never contain the true answer. See [STORAGE_DESIGN.pdf](../STORAGE_DESIGN.pdf) |
+| Saving and loading sessions | One session per person. Saving stops if the person already exists, and loading stops if the session or calibration file is missing |
 | Database contents | Participants, sessions, EDF+ file locations, settings, check results and decisions. True answers go in a separate table that the analysis never reads |
 | Database failure | The demo still runs when the database is off |
 | Demo program | A web page that runs only on the demo computer, without internet |
@@ -58,6 +59,7 @@ All agreed with Ziad on 2026-12-23.
 **Facts already checked**
 
 - A full simulated session was saved as EDF+ and read back: all 480 pictures were there, the signal differed by less than 0.01 µV, and the file was 4.8 MB. `edfio` 0.4.18 is installed in the shared environment.
+- Five sessions with blinks, one of each type, were saved in the agreed layout and read back: every picture came back, the signals differed by less than 0.02 µV, and all five decisions were the same.
 - Analysing one session takes about 0.15 seconds, so the decision can appear as soon as playback ends.
 - The filter used by the analysis needs the whole recording. The moving signal on the screen needs its own display filter, and the official decision comes at the end.
 - Simulated sessions contain ordinary blinks and sideways eye movements, and deliberate blinkers blink more on Probe. The blink check catches most of them, and they get "Inconclusive".
@@ -75,8 +77,16 @@ Ziad approved these steps on 2026-12-23. They can start before the other questio
 | 3 | Add the extra Probe blinks of deliberate blinkers | Done |
 | 4 | Make the blink check look at 1 second after each picture | Done |
 | 5 | Add the calibration recording and learn the amounts from its 0.5 to 6 Hz part | Done |
-| 6 | Measure accuracy again | Next |
-| 7 | Run all tests, finish the docs, tell Jasmine and ask for supervisor approval | |
+| 6 | Measure accuracy again | Done; see [Accuracy results](#accuracy-results) |
+| 7 | Run all tests, finish the docs, tell Jasmine and ask for supervisor approval | Next |
+
+## EDF+ tickets
+
+Ziad approved these on 2026-12-23. Do them in this order. GitHub shows their current status.
+
+1. [EDF+ : Save a session](https://github.com/ZiadElsisi/eeg-p300-recognition-assessment/issues/42)
+2. [EDF+ : Load a session](https://github.com/ZiadElsisi/eeg-p300-recognition-assessment/issues/43)
+3. [EDF+ : Create the five demo sessions](https://github.com/ZiadElsisi/eeg-p300-recognition-assessment/issues/44): one person of each type, in a mixed order, with the true answers in a separate file
 
 ## Open questions
 
@@ -85,11 +95,10 @@ Each question ends in a decision, not in code. "Ready" means nothing has to be d
 | Question | Part | Can start |
 |---|---|---|
 | [Exam date and requirements](#exam-date-and-requirements) | All | Ready |
-| [EDF+ layout](#edf-layout) | EDF+ | Ready |
 | [Where the new code lives](#where-the-new-code-lives) | All | Ready |
 | [Web tool](#web-tool) | Demo | Ready |
 | [Screen design](#screen-design) | Demo | After Web tool |
-| [Database tables](#database-tables) | PostgreSQL | After EDF+ layout |
+| [Database tables](#database-tables) | PostgreSQL | Ready; a draft is written |
 | [LDA training](#lda-training) | LDA | Ready |
 | [When LDA is better](#when-lda-is-better) | LDA | After LDA training and the new accuracy results |
 
@@ -97,20 +106,9 @@ Each question ends in a decision, not in code. "Ready" means nothing has to be d
 
 *To do, Ziad.* What is the exam date, how long is the demo slot, and do the examiners or supervisor require any of the four parts? The answer sets where to cut if time runs out.
 
-### EDF+ layout
-
-*Discussion.*
-
-- Is the calibration recording a separate file?
-- How are the picture type, picture name, trial and block written, so that the exact `StimulusEvent` list comes back?
-- Which signal range is used? Blinks are larger than brain signals and must not be cut off.
-- Where are the files kept, and how do we stop them being committed? `.gitignore` does not cover `.edf` today.
-
-The files must not contain the true answer.
-
 ### Where the new code lives
 
-*Discussion.* Which part of `imprint/` holds the EDF+ reader and writer, the demo page, the database code and LDA? Aim for one file per job. Reading EDF+ should be another `DataSource`, so the analysis does not change. Which new packages are required, and which are optional?
+*Discussion.* Which part of `imprint/` holds the demo page, the database code and LDA? Aim for one file per job. The EDF+ file is settled; the storage design suggests `src/imprint/database.py` for the database. Which new packages are required, and which are optional?
 
 ### Web tool
 
@@ -129,7 +127,7 @@ Settle this with a clickable mock-up.
 
 ### Database tables
 
-*Discussion.* Which tables and links are needed, can one session be analysed more than once with different settings, and how is the true-answer table kept away from the analysis? How is PostgreSQL started, and where do results go when it is off?
+*Discussion.* [STORAGE_DESIGN.pdf](../STORAGE_DESIGN.pdf) suggests five tables and what to do when the database is off. Ziad has not approved this part yet. Which tables and links are needed, can one session be analysed more than once with different settings, and how is the true-answer table kept away from the analysis? How is PostgreSQL started, and where do results go when it is off?
 
 ### LDA training
 
@@ -195,6 +193,38 @@ A rough test with 150 simulated people used the agreed eye signal values, with h
 A calibration with blinks only was poor for sideways movements: it typically left about 4 µV for a 30 µV movement, against about 0.4 µV with both.
 
 Schlögl and colleagues also used about one minute of eye movements and repeated blinks. An earlier rough test found that removing the eye signal saved only one or two trials per person, so the demo should show a cleaner signal and not promise better decisions.
+
+## Accuracy results
+
+Measured on 2026-12-23 with throwaway scripts that call the project code and its default settings. All people are simulated, so this does not show how Imprint performs on real EEG.
+
+**Main test:** 750 new simulated people, 150 of each type (seed 750231), each analysed three ways.
+
+| People who got the expected decision, out of 150 | Expected | No blinks | Blinks, not cleaned | Blinks, cleaned (full system) |
+|---|---|---|---|---|
+| Knows | Recognise | 142 | 138 | 137 |
+| Does not know | Not recognise | 143 | 137 | 136 |
+| Uses tricks | Recognise | 123 | 120 | 119 |
+| Not paying attention | Inconclusive | 96 | 91 | 99 |
+| Blinks on purpose | Inconclusive | 3 | 139 | 139 |
+| **All 750** | | **507** | **625** | **630** |
+
+- The blink check caught 139 of 150 deliberate blinkers. The other 11 were called "Recognise". It wrongly flagged 21 of the 600 other people (3.5%).
+- Cleaning made almost no difference to the decisions.
+
+**Accuracy** counts only Knows and Does not know, and leaves out inconclusive results. The full system was also tested on other groups of 300, because one group is not enough:
+
+| Group | Accuracy | Knows called "Recognise" | Does not know called "Not recognise" |
+|---|---|---|---|
+| Main test | 96.81% of 282 | 137 of 140 | 136 of 142 |
+| The 300 people of the 2026-12-11 test | 91.23% of 285 | 135 of 143 | 125 of 142 |
+| New group, seed 810001 | 94.41% of 286 | 136 of 144 | 134 of 142 |
+| New group, seed 810002 | 96.79% of 280 | 139 of 140 | 132 of 140 |
+| **All 1,200 people** | **94.79% of 1,133** (95% interval 93.3% to 95.9%) | 547 of 567 | 527 of 566 |
+
+67 of the 1,200 were inconclusive.
+
+**Why it is higher than the old 85.29%.** The analysis did not get better. Today's code with the old noise setting gives 85.35% on the same 300 people. The simulated drift was lowered from 30 to 21 µV on 2026-12-22 to match real EEG, which raises that group to 91.23% in the full system, and the old group is also a harder one than the other three.
 
 ## Accuracy preview
 
