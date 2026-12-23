@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from numpy.random import Generator
+
 from ..config.settings import ImprintConfig
 from ..core.randomness import participant_rng
 from ..core.recording import Recording
@@ -24,9 +26,7 @@ from .recognition import (
 from .results import (
     BootstrapResult,
     CheckResult,
-    CheckStatus,
     ParticipantAnalysisResult,
-    RecognitionDecision,
     RecognitionResult,
 )
 
@@ -37,27 +37,26 @@ class ParticipantAnalysisPipeline:
     def __init__(self, config: ImprintConfig) -> None:
         self.config = config
 
+    def _seed_and_rng(self, participant_id: str, stream: str) -> tuple[int, Generator]:
+        """Keep a separate reproducible random stream for each analysis step."""
+        seed = self.config.reproducibility.default_seed
+        return seed, participant_rng(seed, participant_id, stream)
+
     def preprocess(
-            self,
-            recording: Recording,
+        self,
+        recording: Recording,
     ) -> ArtifactRejectionResult:
         """Filter, epoch and reject artifacts."""
 
-        filtered = EEGFilter(
-            self.config.filtering
-        ).transform(recording)
+        filtered = EEGFilter(self.config.filtering).transform(recording)
 
-        epochs = EEGEpoching(
-            self.config.epoching
-        ).transform(filtered)
+        epochs = EEGEpoching(self.config.epoching).transform(filtered)
 
-        return ArtifactRejection(
-            self.config
-        ).transform(epochs)
+        return ArtifactRejection(self.config).transform(epochs)
 
     def _measure_accepted_epochs(
-            self,
-            epochs: EpochBatch,
+        self,
+        epochs: EpochBatch,
     ) -> P300MeasurementSet:
         """Measure P300 using accepted epochs only."""
 
@@ -67,26 +66,20 @@ class ParticipantAnalysisPipeline:
                 exclusions=(),
             )
 
-        corrected_epochs = BaselineCorrection(
-            self.config.epoching
-        ).transform(epochs)
+        corrected_epochs = BaselineCorrection(self.config.epoching).transform(epochs)
 
-        return measure_p300(
-            corrected_epochs,
-            self.config,
-        )
+        return measure_p300(corrected_epochs, self.config)
 
     def measure(
-            self,
-            recording: Recording,
+        self,
+        recording: Recording,
     ) -> P300MeasurementSet:
         """Preprocess and measure P300."""
 
         rejection = self.preprocess(recording)
 
-        return self._measure_accepted_epochs(
-            rejection.accepted
-        )
+        return self._measure_accepted_epochs(rejection.accepted)
+
     def prepare_amplitudes(
         self,
         measurements: P300MeasurementSet,
@@ -101,30 +94,21 @@ class ParticipantAnalysisPipeline:
         return data_preparation(measurements)
 
     def run_primary_bootstrap(
-            self,
-            probe_amplitudes: list[float],
-            irrelevant_amplitudes: list[float],
-            *,
-            participant_id: str,
+        self,
+        probe_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        *,
+        participant_id: str,
     ) -> BootstrapResult | None:
         """Run the primary recognition bootstrap."""
 
-        if (
-            len(probe_amplitudes)
-            < self.config.bootstrap.minimum_probe_epochs
-        ):
+        if len(probe_amplitudes) < self.config.bootstrap.minimum_probe_epochs:
             return None
 
         if not irrelevant_amplitudes:
             return None
 
-        seed = self.config.reproducibility.default_seed
-
-        rng = participant_rng(
-            seed,
-            participant_id,
-            "primary_bootstrap",
-        )
+        seed, rng = self._seed_and_rng(participant_id, "primary_bootstrap")
 
         return bootstrap(
             first_amplitudes=probe_amplitudes,
@@ -137,11 +121,11 @@ class ParticipantAnalysisPipeline:
         )
 
     def run_attention_check(
-            self,
-            target_amplitudes: list[float],
-            irrelevant_amplitudes: list[float],
-            *,
-            participant_id: str,
+        self,
+        target_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        *,
+        participant_id: str,
     ) -> CheckResult:
         """Evaluate participant attention."""
 
@@ -153,12 +137,7 @@ class ParticipantAnalysisPipeline:
                 reason="Insufficient data for attention evaluation.",
             )
 
-        seed = self.config.reproducibility.default_seed
-        rng = participant_rng(
-            seed,
-            participant_id,
-            "attention",
-        )
+        seed, rng = self._seed_and_rng(participant_id, "attention")
 
         return evaluate_attention(
             target_amplitudes,
@@ -169,25 +148,21 @@ class ParticipantAnalysisPipeline:
         )
 
     def run_recognition(
-            self,
-            probe_amplitudes: list[float],
-            irrelevant_amplitudes: list[float],
-            irrelevant_dict: dict[str, list[float]],
-            target_amplitudes: list[float],
-            recording_quality: bool,
-            *,
-            blink_check: CheckResult,
-            participant_id: str,
+        self,
+        probe_amplitudes: list[float],
+        irrelevant_amplitudes: list[float],
+        irrelevant_dict: dict[str, list[float]],
+        target_amplitudes: list[float],
+        recording_quality: bool,
+        *,
+        blink_check: CheckResult,
+        participant_id: str,
+        inconclusive_required: bool = False,
+        require_complete_groups: bool = False,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
 
-        seed = self.config.reproducibility.default_seed
-
-        rng = participant_rng(
-            seed,
-            participant_id,
-            "recognition",
-        )
+        seed, rng = self._seed_and_rng(participant_id, "recognition")
 
         return calculate_recognition_decision(
             probe_amplitudes=probe_amplitudes,
@@ -195,6 +170,8 @@ class ParticipantAnalysisPipeline:
             irrelevant_dict=irrelevant_dict,
             target_amplitude=target_amplitudes,
             recording_quality=recording_quality,
+            inconclusive_required=inconclusive_required,
+            require_complete_groups=require_complete_groups,
             blink_check=blink_check,
             config=self.config,
             rng=rng,
@@ -228,116 +205,74 @@ class ParticipantAnalysisPipeline:
                 )
 
     def analyze(
-        self,
-        recording: Recording,
-        *,
-        participant_id: str,
-        recording_quality: bool,
-        calibration_recording: Recording | None = None,
+            self,
+            recording: Recording,
+            *,
+            participant_id: str,
+            recording_quality: bool,
+            calibration_recording: Recording | None = None,
     ) -> ParticipantAnalysisResult:
         """Analyze one participant's recording.
 
-        With a calibration recording from the same session, the eye signal is
-        removed from the brain channels first.
+        With a calibration recording from the same session, the eye
+        signal is removed from the brain channels before processing.
         """
 
-        self._validate_participant(
-            recording,
-            participant_id,
-        )
+        # Validate participant identity and recording quality input
+        self._validate_participant(recording, participant_id)
 
         if not isinstance(recording_quality, bool):
             raise TypeError("recording_quality must be a boolean")
 
-        # Blinks are checked on the original recording.
+        # Check blinks on the original recording
         blink_check = check_blinks(recording, self.config)
-        if calibration_recording is not None:
-            recording = remove_eye_signal(recording, calibration_recording, self.config.eog_regression)
 
-        # Preprocess EEG and retain artifact rejection records.
+        # Apply EOG regression when calibration is available
+        if calibration_recording is not None:
+            recording = remove_eye_signal(
+                recording,
+                calibration_recording,
+                self.config.eog_regression,
+            )
+
+        # Preprocess EEG and reject artifacts
         rejection = self.preprocess(recording)
 
+        # Measure P300 using accepted epochs
         measurements = self._measure_accepted_epochs(
             rejection.accepted
         )
 
-        # Group valid P300 amplitudes.
+        # Group P300 amplitudes
         probe, target, irrelevant, irrelevant_dict = (
             self.prepare_amplitudes(measurements)
         )
 
-        quality_passed = (
-            recording_quality
-            and not rejection.inconclusive_required
+        # Run recognition and all required checks
+        recognition = self.run_recognition(
+            probe_amplitudes=probe,
+            irrelevant_amplitudes=irrelevant,
+            irrelevant_dict=irrelevant_dict,
+            target_amplitudes=target,
+            recording_quality=recording_quality,
+            inconclusive_required=rejection.inconclusive_required,
+            require_complete_groups=True,
+            blink_check=blink_check,
+            participant_id=participant_id,
         )
 
-        # Protect the current recognition API from missing groups.
-        missing_data = []
+        # Keep the original quality flag if the blink check
+        # stops recognition before the quality check runs
+        quality_check = recognition.checks_dict.get(
+            "recording_quality_check"
+        )
 
-        if not probe:
-            missing_data.append("No valid probe amplitudes.")
-
-        if not target:
-            missing_data.append("No valid target amplitudes.")
-
-        if not irrelevant:
-            missing_data.append("No valid irrelevant amplitudes.")
-
-        if len(irrelevant_dict) < 2:
-            missing_data.append(
-                "Fewer than two irrelevant stimulus groups."
-            )
-
-        if rejection.inconclusive_required or missing_data:
-            checks = {
-                "blink_check": blink_check,
-                "recording_quality_check": CheckResult(
-                    passed=quality_passed,
-                    measured_value=None,
-                    threshold=None,
-                    reason=(
-                        "All epochs rejected."
-                        if rejection.inconclusive_required
-                        else f"Recording quality: {quality_passed}"
-                    ),
-                )
-            }
-
-            if missing_data:
-                checks["p300_data_check"] = CheckResult(
-                    passed=False,
-                    measured_value=None,
-                    threshold=None,
-                    reason=" ".join(missing_data),
-                )
-
-            # As in the recognition decision, unchecked blinks mean no decision,
-            # unless the whole recording was rejected.
-            blinks_unchecked = blink_check.status is CheckStatus.INSUFFICIENT_DATA
-            recognition = RecognitionResult(
-                result=(
-                    None
-                    if blinks_unchecked and not rejection.inconclusive_required
-                    else RecognitionDecision.INCONCLUSIVE
-                ),
-                checks_dict=checks,
-                investigation_required=False,
-                recognition_rate=None,
-                total_rounds=None,
-                threshold=None,
-            )
-
+        if quality_check is not None:
+            quality_passed = quality_check.passed
         else:
-            recognition = self.run_recognition(
-                probe_amplitudes=probe,
-                irrelevant_amplitudes=irrelevant,
-                irrelevant_dict=irrelevant_dict,
-                target_amplitudes=target,
-                recording_quality=quality_passed,
-                blink_check=blink_check,
-                participant_id=participant_id,
-            )
+            quality_passed = recording_quality
 
+        # Collect participant analysis results
         return ParticipantAnalysisResult(
             participant_id=participant_id,
             p300_measurements=measurements,

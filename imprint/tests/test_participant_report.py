@@ -32,27 +32,8 @@ from imprint.reporting import (
 )
 
 
-@pytest.fixture(scope="module")
-def analysis_result():
-    """Generate a controlled participant analysis result."""
-
-    config = load_config(
-        overrides={
-            "filtering": {
-                "filter_order": 4,
-            },
-            "session": {
-                "picture_duration_ms": 1500,
-            },
-            "bootstrap": {
-                "iterations": 40,
-            },
-            "blink_check": {
-                "channels": ["EOG"],
-            },
-        }
-    )
-
+def _make_recording():
+    """Build 40 clean trials and one final trial with an artifact."""
     sampling_rate = 250.0
 
     specs = (
@@ -69,11 +50,11 @@ def analysis_result():
         EventLabel.TARGET: 12e-6,
     }
 
-    data = np.zeros(
-        (2, (len(specs) * 3 + 3) * 250)
-    )
-
-    times = np.arange(250) / sampling_rate
+    samples_per_second = int(sampling_rate)
+    duration_seconds = (len(specs) + 1) * 3
+    data = np.zeros((2, duration_seconds * samples_per_second))
+    times = np.arange(samples_per_second) / sampling_rate
+    waveform = np.exp(-0.5 * ((times - 0.4) / 0.06) ** 2)
 
     events = []
 
@@ -94,23 +75,14 @@ def analysis_result():
             )
         )
 
-        data[0, start:start + 250] = (
-            amplitudes[label]
-            * np.exp(
-                -0.5 * ((times - 0.4) / 0.06) ** 2
-            )
-        )
+        data[0, start:start + samples_per_second] = amplitudes[label] * waveform
 
-        # Inject an artifact into the final epoch.
-        if index == len(specs) - 1:
-            data[0, start + 25:start + 125] += (
-                500e-6 * np.sin(
-                    2 * np.pi * 10
-                    * np.arange(100) / sampling_rate
-                )
-            )
+    # Only the last trial should exceed the rejection threshold.
+    artifact_start = events[-1].sample_index + 25
+    artifact = 500e-6 * np.sin(2 * np.pi * 10 * np.arange(100) / sampling_rate)
+    data[0, artifact_start:artifact_start + len(artifact)] += artifact
 
-    recording = Recording(
+    return Recording(
         data=data,
         sampling_rate_hz=sampling_rate,
         channels=(
@@ -125,6 +97,20 @@ def analysis_result():
         },
     )
 
+
+@pytest.fixture(scope="module")
+def analysis_result():
+    """Run the pipeline once on the controlled recording."""
+    config = load_config(
+        overrides={
+            "filtering": {"filter_order": 4},
+            "session": {"picture_duration_ms": 1500},
+            "bootstrap": {"iterations": 40},
+            "blink_check": {"channels": ["EOG"]},
+        }
+    )
+
+    recording = _make_recording()
     pipeline = ParticipantAnalysisPipeline(config)
 
     return pipeline.analyze(
@@ -134,8 +120,13 @@ def analysis_result():
     )
 
 
-def test_generate_participant_report(analysis_result):
-    report = generate_participant_report(analysis_result)
+@pytest.fixture
+def participant_report(analysis_result):
+    return generate_participant_report(analysis_result)
+
+
+def test_generate_participant_report(analysis_result, participant_report):
+    report = participant_report
 
     assert report["schema_version"] == 1
     assert report["participant_id"] == "P001"
@@ -161,15 +152,11 @@ def test_generate_participant_report(analysis_result):
         analysis_result.recognition.investigation_required
     )
 
-    assert recognition["checks"]["attention_check"][
-        "passed"
-    ] is True
+    assert recognition["checks"]["attention_check"]["passed"] is True
 
 
-def test_report_contains_p300_measurements(analysis_result):
-    report = generate_participant_report(analysis_result)
-
-    p300 = report["p300"]
+def test_report_contains_p300_measurements(participant_report):
+    p300 = participant_report["p300"]
 
     assert p300["signal_unit"] == "V"
     assert p300["valid_measurement_count"] == 40
@@ -196,18 +183,14 @@ def test_report_contains_p300_measurements(analysis_result):
     }
 
 
-def test_report_contains_artifact_rejection(analysis_result):
-    report = generate_participant_report(analysis_result)
-
-    artifact = report["artifact_rejection"]
+def test_report_contains_artifact_rejection(participant_report):
+    artifact = participant_report["artifact_rejection"]
 
     assert artifact["total_epochs"] == 41
     assert artifact["accepted_count"] == 40
     assert artifact["rejected_count"] == 1
 
-    assert artifact["rejected_fraction"] == pytest.approx(
-        1 / 41
-    )
+    assert artifact["rejected_fraction"] == pytest.approx(1 / 41)
 
     assert artifact["threshold_uv"] == 150.0
     assert artifact["poor_recording"] is False

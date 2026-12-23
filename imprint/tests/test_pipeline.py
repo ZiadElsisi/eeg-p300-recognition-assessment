@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -26,11 +28,16 @@ from imprint.analysis.p300 import (
     P300MeasurementSet,
     P300Exclusion,
 )
-from dataclasses import replace
 
 NO_BLINKS = CheckResult(
     passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
 )
+
+
+@pytest.fixture
+def pipeline():
+    """Create a fresh pipeline for tests using default settings."""
+    return ParticipantAnalysisPipeline(load_config())
 
 
 def test_pipeline_measures_synthetic_recording():
@@ -106,10 +113,7 @@ def test_pipeline_measures_synthetic_recording():
     }
 
 
-def test_primary_bootstrap_with_valid_amplitudes():
-    config = load_config()
-    pipeline = ParticipantAnalysisPipeline(config)
-
+def test_primary_bootstrap_with_valid_amplitudes(pipeline):
     result = pipeline.run_primary_bootstrap(
         probe_amplitudes=[10e-6] * 10,
         irrelevant_amplitudes=[2e-6] * 20,
@@ -117,210 +121,98 @@ def test_primary_bootstrap_with_valid_amplitudes():
     )
 
     assert result is not None
-    assert result.iterations == config.bootstrap.iterations
+    assert result.iterations == pipeline.config.bootstrap.iterations
     assert result.sample_count_per_group == 10
     assert evaluate_bootstrap(result) == 1.0
 
 
-def test_primary_bootstrap_insufficient_probe_epochs():
-    config = load_config()
-    pipeline = ParticipantAnalysisPipeline(config)
-
+@pytest.mark.parametrize(
+    "probe_count, irrelevant_count",
+    [
+        pytest.param(5, 20, id="insufficient-probes"),
+        pytest.param(10, 0, id="missing-irrelevant"),
+    ],
+)
+def test_primary_bootstrap_insufficient_data(pipeline, probe_count, irrelevant_count):
     result = pipeline.run_primary_bootstrap(
-        probe_amplitudes=[10e-6] * 5,
-        irrelevant_amplitudes=[2e-6] * 20,
-        participant_id="P001",
-    )
-    assert result is None
-
-
-def test_primary_bootstrap_missing_irrelevant_epochs():
-    config = load_config()
-    pipeline = ParticipantAnalysisPipeline(config)
-
-    result = pipeline.run_primary_bootstrap(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[],
+        probe_amplitudes=[10e-6] * probe_count,
+        irrelevant_amplitudes=[2e-6] * irrelevant_count,
         participant_id="P001",
     )
 
     assert result is None
 
 
-def test_attention_check_passes():
-    pipeline = ParticipantAnalysisPipeline(load_config())
+@pytest.mark.parametrize(
+    "target, irrelevant, passed, expected_rate",
+    [
+        pytest.param([12e-6] * 10, [2e-6] * 20, True, 1.0, id="passes"),
+        pytest.param([2e-6] * 10, [12e-6] * 20, False, 0.0, id="fails"),
+        pytest.param([], [2e-6] * 20, False, None, id="missing-target"),
+        pytest.param([12e-6] * 10, [], False, None, id="missing-irrelevant"),
+    ],
+)
+def test_attention_check(pipeline, target, irrelevant, passed, expected_rate):
+    result = pipeline.run_attention_check(target, irrelevant, participant_id="P001")
 
-    result = pipeline.run_attention_check(
-        [12e-6] * 10,
-        [2e-6] * 20,
-        participant_id="P001",
-    )
-
-    assert result.passed is True
-    assert result.measured_value == 1.0
-
-
-def test_attention_check_fails():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_attention_check(
-        [2e-6] * 10,
-        [12e-6] * 20,
-        participant_id="P001",
-    )
-
-    assert result.passed is False
-    assert result.measured_value == 0.0
+    assert result.passed is passed
+    if expected_rate is None:
+        assert result.measured_value is None
+    else:
+        assert result.measured_value == expected_rate
 
 
-def test_attention_check_missing_target():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_attention_check(
-        [],
-        [2e-6] * 20,
-        participant_id="P001",
-    )
-
-    assert result.passed is False
-    assert result.measured_value is None
-
-
-def test_attention_check_missing_irrelevant():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_attention_check(
-        [12e-6] * 10,
-        [],
-        participant_id="P001",
-    )
-
-    assert result.passed is False
-    assert result.measured_value is None
-
-
-def test_recognition_positive():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
+def _run_recognition(
+    pipeline, *, probe=10e-6, probe_count=10, target=12e-6, quality=True
+):
+    """Use the same two irrelevant images across recognition cases."""
+    return pipeline.run_recognition(
+        probe_amplitudes=[probe] * probe_count,
         irrelevant_amplitudes=[2e-6] * 20,
         irrelevant_dict={
             "image_1": [2e-6] * 10,
             "image_2": [2e-6] * 10,
         },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
+        target_amplitudes=[target] * 10,
+        recording_quality=quality,
         blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
-    assert result.result == RecognitionDecision.RECOGNISE
-    assert result.recognition_rate == 1.0
+
+@pytest.mark.parametrize(
+    "probe, decision, rate",
+    [
+        pytest.param(10e-6, RecognitionDecision.RECOGNISE, 1.0, id="positive"),
+        pytest.param(1e-6, RecognitionDecision.NOT_RECOGNISE, 0.0, id="negative"),
+    ],
+)
+def test_recognition_decision(pipeline, probe, decision, rate):
+    result = _run_recognition(pipeline, probe=probe)
+
+    assert result.result == decision
+    assert result.recognition_rate == rate
     assert result.investigation_required is False
 
 
-def test_recognition_negative():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_recognition(
-        probe_amplitudes=[1e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
-
-    assert result.result == RecognitionDecision.NOT_RECOGNISE
-    assert result.recognition_rate == 0.0
-    assert result.investigation_required is False
-
-
-def test_recognition_inconclusive_failed_attention():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[1e-6] * 10,
-        recording_quality=True,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
+@pytest.mark.parametrize(
+    "changes, failed_check",
+    [
+        pytest.param({"target": 1e-6}, "attention_check", id="failed-attention"),
+        pytest.param({"quality": False}, "recording_quality_check", id="poor-quality"),
+        pytest.param({"probe_count": 5}, "probe_count_check", id="insufficient-probes"),
+    ],
+)
+def test_recognition_inconclusive(pipeline, changes, failed_check):
+    result = _run_recognition(pipeline, **changes)
 
     assert result.result == RecognitionDecision.INCONCLUSIVE
     assert result.recognition_rate is None
-    assert result.checks_dict["attention_check"].passed is False
+    assert result.checks_dict[failed_check].passed is False
 
 
-def test_recognition_inconclusive_poor_recording_quality():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=False,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
-
-    assert result.result == RecognitionDecision.INCONCLUSIVE
-    assert result.recognition_rate is None
-    assert result.checks_dict["recording_quality_check"].passed is False
-
-
-def test_recognition_inconclusive_insufficient_probes():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    result = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 5,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
-
-    assert result.result == RecognitionDecision.INCONCLUSIVE
-    assert result.recognition_rate is None
-    assert result.checks_dict["probe_count_check"].passed is False
-
-
-def test_participant_analysis_result():
-    from imprint.analysis.p300 import P300MeasurementSet
-
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    recognition = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
+def test_participant_analysis_result(pipeline):
+    recognition = _run_recognition(pipeline)
 
     measurements = P300MeasurementSet(
         measurements=(),
@@ -340,21 +232,8 @@ def test_participant_analysis_result():
     assert result.excluded_measurement_count == 0
 
 
-def test_participant_result_rejects_mixed_participants():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    recognition = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
+def test_participant_result_rejects_mixed_participants(pipeline):
+    recognition = _run_recognition(pipeline)
 
     measurement = P300Measurement(
         participant_id="P002",
@@ -387,21 +266,8 @@ def test_participant_result_rejects_mixed_participants():
         )
 
 
-def test_participant_result_rejects_mixed_exclusions():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
-    recognition = pipeline.run_recognition(
-        probe_amplitudes=[10e-6] * 10,
-        irrelevant_amplitudes=[2e-6] * 20,
-        irrelevant_dict={
-            "image_1": [2e-6] * 10,
-            "image_2": [2e-6] * 10,
-        },
-        target_amplitudes=[12e-6] * 10,
-        recording_quality=True,
-        blink_check=NO_BLINKS,
-        participant_id="P001",
-    )
+def test_participant_result_rejects_mixed_exclusions(pipeline):
+    recognition = _run_recognition(pipeline)
 
     exclusion = P300Exclusion(
         participant_id="P002",
@@ -430,9 +296,7 @@ def test_participant_result_rejects_mixed_exclusions():
         )
 
 
-def test_prepare_amplitudes_groups_by_category_and_stimulus():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_prepare_amplitudes_groups_by_category_and_stimulus(pipeline):
     measurement_specs = [
         (EventLabel.PROBE, "stimulus-0001", 10e-6),
         (EventLabel.TARGET, "stimulus-0002", 12e-6),
@@ -479,9 +343,7 @@ def test_prepare_amplitudes_groups_by_category_and_stimulus():
     }
 
 
-def test_prepare_amplitudes_with_empty_measurements():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_prepare_amplitudes_with_empty_measurements(pipeline):
     measurement_set = P300MeasurementSet(
         measurements=(),
         exclusions=(),
@@ -497,9 +359,7 @@ def test_prepare_amplitudes_with_empty_measurements():
     assert irrelevant_dict == {}
 
 
-def test_prepare_amplitudes_ignores_exclusions():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_prepare_amplitudes_ignores_exclusions(pipeline):
     measurement = P300Measurement(
         participant_id="P001",
         trial_id="trial-001",
@@ -541,12 +401,9 @@ def test_prepare_amplitudes_ignores_exclusions():
     assert irrelevant_dict == {}
 
 
-def test_participant_rng_is_reproducible():
-    pipeline = ParticipantAnalysisPipeline(load_config())
+def test_participant_rng_is_reproducible(pipeline):
     seed = pipeline.config.reproducibility.default_seed
-
     rng1 = participant_rng(seed, "P001", "recognition")
-
     rng2 = participant_rng(seed, "P001", "recognition")
 
     np.testing.assert_array_equal(
@@ -555,12 +412,9 @@ def test_participant_rng_is_reproducible():
     )
 
 
-def test_participant_rng_isolated_between_participants():
-    pipeline = ParticipantAnalysisPipeline(load_config())
+def test_participant_rng_isolated_between_participants(pipeline):
     seed = pipeline.config.reproducibility.default_seed
-
     rng1 = participant_rng(seed, "P001", "recognition")
-
     rng2 = participant_rng(seed, "P002", "recognition")
 
     assert not np.array_equal(
@@ -569,12 +423,9 @@ def test_participant_rng_isolated_between_participants():
     )
 
 
-def test_participant_rng_isolated_between_streams():
-    pipeline = ParticipantAnalysisPipeline(load_config())
+def test_participant_rng_isolated_between_streams(pipeline):
     seed = pipeline.config.reproducibility.default_seed
-
     rng1 = participant_rng(seed, "P001", "recognition")
-
     rng2 = participant_rng(seed, "P001", "attention")
 
     assert not np.array_equal(
@@ -583,8 +434,7 @@ def test_participant_rng_isolated_between_streams():
     )
 
 
-def test_participant_rng_is_order_independent():
-    pipeline = ParticipantAnalysisPipeline(load_config())
+def test_participant_rng_is_order_independent(pipeline):
     seed = pipeline.config.reproducibility.default_seed
 
     first = participant_rng(seed, "P001", "recognition").random(10)
@@ -596,9 +446,7 @@ def test_participant_rng_is_order_independent():
     np.testing.assert_array_equal(first, second)
 
 
-def test_primary_bootstrap_is_reproducible_per_participant():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_primary_bootstrap_is_reproducible_per_participant(pipeline):
     probe = [value * 1e-6 for value in range(1, 11)]
     irrelevant = [value * 1e-6 for value in range(1, 21)]
 
@@ -628,9 +476,7 @@ def test_primary_bootstrap_is_reproducible_per_participant():
     assert first.rounds != other.rounds
 
 
-def test_recognition_is_reproducible_per_participant():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_recognition_is_reproducible_per_participant(pipeline):
     probe = [value * 1e-6 for value in range(5, 15)]
 
     irrelevant_dict = {
@@ -983,9 +829,7 @@ def test_analyze_end_to_end(case, expected_decision):
     "participant_id",
     ["", "P002"],
 )
-def test_analyze_rejects_invalid_participant(participant_id):
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_analyze_rejects_invalid_participant(pipeline, participant_id):
     recording = _make_analysis_recording()
 
     with pytest.raises(ValueError):
@@ -996,9 +840,7 @@ def test_analyze_rejects_invalid_participant(participant_id):
         )
 
 
-def test_analyze_rejects_mixed_participant_events():
-    pipeline = ParticipantAnalysisPipeline(load_config())
-
+def test_analyze_rejects_mixed_participant_events(pipeline):
     recording = _make_analysis_recording()
 
     mixed_event = replace(

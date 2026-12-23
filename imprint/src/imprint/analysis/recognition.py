@@ -27,6 +27,8 @@ def calculate_recognition_decision(
     config: ImprintConfig,
     rng: np.random.Generator,
     seed: int,
+    inconclusive_required: bool = False,
+    require_complete_groups: bool = False,
 ) -> RecognitionResult:
     """
     Determines whether the participant recognizes the Probe stimuli by comparing
@@ -57,6 +59,69 @@ def calculate_recognition_decision(
     """
     _validate_dependencies(config, rng, seed)
 
+    # Check recording quality after artifact rejection
+    quality_passed = recording_quality and not inconclusive_required
+
+    # Check for missing P300 data before running bootstrap
+    missing_data = []
+
+    if require_complete_groups or inconclusive_required:
+
+        if not probe_amplitudes:
+            missing_data.append("No valid probe amplitudes.")
+
+        if not target_amplitude:
+            missing_data.append("No valid target amplitudes.")
+
+        if not irrelevant_amplitudes:
+            missing_data.append("No valid irrelevant amplitudes.")
+
+        if len(irrelevant_dict) < 2:
+            missing_data.append(
+                "Fewer than two irrelevant stimulus groups."
+            )
+
+    # Stop recognition if data is insufficient or all epochs are rejected
+    if inconclusive_required or missing_data:
+
+        checks = {
+            "blink_check": blink_check,
+            "recording_quality_check": CheckResult(
+                passed=quality_passed,
+                measured_value=None,
+                threshold=None,
+                reason=(
+                    "All epochs rejected."
+                    if inconclusive_required
+                    else f"Recording quality: {quality_passed}"
+                ),
+            ),
+        }
+
+        if missing_data:
+            checks["p300_data_check"] = CheckResult(
+                passed=False,
+                measured_value=None,
+                threshold=None,
+                reason=" ".join(missing_data),
+            )
+
+        # Preserve the existing blink decision policy
+        blinks_unchecked = blink_check.status is CheckStatus.INSUFFICIENT_DATA
+
+        return RecognitionResult(
+            result=(
+                None
+                if blinks_unchecked and not inconclusive_required
+                else RecognitionDecision.INCONCLUSIVE
+            ),
+            checks_dict=checks,
+            investigation_required=False,
+            recognition_rate=None,
+            total_rounds=None,
+            threshold=None,
+        )
+
     checks_dict: dict[str, CheckResult] = {"blink_check": blink_check}
     if not blink_check.passed:
         detected = blink_check.status is CheckStatus.DETECTED
@@ -72,7 +137,7 @@ def calculate_recognition_decision(
     probe_count_check = evaluate_probe_count(len(probe_amplitudes), config=config)
     checks_dict["probe_count_check"] = probe_count_check
 
-    recording_quality_check = evaluate_recording_quality(recording_quality)
+    recording_quality_check = evaluate_recording_quality(quality_passed)
     checks_dict["recording_quality_check"] = recording_quality_check
 
     attention_check = evaluate_attention(
