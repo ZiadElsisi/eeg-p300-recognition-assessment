@@ -21,6 +21,7 @@ from .settings import (
     BlinkCheckSettings,
     BootstrapSettings,
     CountermeasureSettings,
+    EogRegressionSettings,
     EpochSettings,
     FilteringSettings,
     ImprintConfig,
@@ -83,7 +84,7 @@ def _build_config(data: object) -> ImprintConfig:
     root = _is_dict(data, "root")
     expected_sections = {
         "signal", "filtering", "epoching", "artifact_rejection", "p300",
-        "bootstrap", "blink_check", "countermeasure", "attention_evaluation",
+        "bootstrap", "blink_check", "eog_regression", "countermeasure", "attention_evaluation",
         "additional_deception_checks", "session",
         "synthetic", "synthetic_p300", "synthetic_eye", "reproducibility", "evaluation", "reporting",
     }
@@ -321,6 +322,8 @@ def _build_config(data: object) -> ImprintConfig:
         "blink_duration_range_ms", "blink_delay_ms", "blink_delay_sd_ms", "blink_shares",
         "deliberate_blink_chance", "deliberate_blink_delay_range_ms",
         "eye_movement_max_uv", "eye_movement_interval_s", "eye_movement_shares",
+        "calibration_duration_s", "calibration_blink_interval_s",
+        "calibration_look_interval_s", "calibration_look_uv",
     })
     blink_shares_data = _is_dict(_required(eye_data, "synthetic_eye", "blink_shares"), "synthetic_eye.blink_shares")
     movement_shares_data = _is_dict(
@@ -340,6 +343,17 @@ def _build_config(data: object) -> ImprintConfig:
         eye_movement_max_uv=_required(eye_data, "synthetic_eye", "eye_movement_max_uv"),
         eye_movement_interval_s=_required(eye_data, "synthetic_eye", "eye_movement_interval_s"),
         eye_movement_shares=tuple(movement_shares_data.items()),
+        calibration_duration_s=_required(eye_data, "synthetic_eye", "calibration_duration_s"),
+        calibration_blink_interval_s=_required(eye_data, "synthetic_eye", "calibration_blink_interval_s"),
+        calibration_look_interval_s=_required(eye_data, "synthetic_eye", "calibration_look_interval_s"),
+        calibration_look_uv=_required(eye_data, "synthetic_eye", "calibration_look_uv"),
+    )
+
+    regression_data = _is_dict(root["eog_regression"], "eog_regression")
+    _reject_unknown_keys(regression_data, "eog_regression", {"learn_low_hz", "learn_high_hz"})
+    eog_regression = EogRegressionSettings(
+        learn_low_hz=_required(regression_data, "eog_regression", "learn_low_hz"),
+        learn_high_hz=_required(regression_data, "eog_regression", "learn_high_hz"),
     )
 
     evaluation_data = _is_dict(root["evaluation"], "evaluation")
@@ -355,6 +369,7 @@ def _build_config(data: object) -> ImprintConfig:
         p300=p300,
         bootstrap=bootstrap,
         blink_check=blink_check,
+        eog_regression=eog_regression,
         countermeasure=countermeasure,
         attention_evaluation=attention_evaluation,
         additional_deception_checks=additional_deception_checks,

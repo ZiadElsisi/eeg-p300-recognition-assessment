@@ -74,8 +74,8 @@ Ziad approved these steps on 2026-12-23. They can start before the other questio
 | 2 | Create ordinary blinks and sideways eye movements in the simulator | Done |
 | 3 | Add the extra Probe blinks of deliberate blinkers | Done |
 | 4 | Make the blink check look at 1 second after each picture | Done |
-| 5 | Add the calibration recording and learn the amounts from its 0.5 to 6 Hz part | Next |
-| 6 | Measure accuracy again | |
+| 5 | Add the calibration recording and learn the amounts from its 0.5 to 6 Hz part | Done |
+| 6 | Measure accuracy again | Next |
 | 7 | Run all tests, finish the docs, tell Jasmine and ask for supervisor approval | |
 
 ## Open questions

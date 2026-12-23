@@ -6,10 +6,11 @@ import pytest
 from imprint.config import load_config
 from imprint.core.events import EventLabel
 from imprint.core.recording import ChannelRole
-from imprint.data.synthetic import SyntheticDataSource, eye_signals
+from imprint.data.synthetic import SyntheticDataSource, eye_signals, make_calibration
 from imprint.data.synthetic.schedule import generate_event_schedule
 from imprint.evaluation.ground_truth import Participant, ParticipantCohort, ParticipantCondition
 from imprint.evaluation.synthetic_generation import extra_probe_blink_chance, generate_recordings_for_cohort
+from imprint.processing.eog_regression import remove_eye_signal
 
 SAMPLING_RATE = 250.0
 
@@ -297,3 +298,67 @@ def test_two_eye_channels_are_required():
             settings=config.synthetic_eye,
             rng=np.random.default_rng(1),
         )
+
+
+# The calibration recording.
+
+QUIET = {"synthetic": {"brain_noise_uv": 0, "alpha_uv": 0, "line_noise_uv": 0, "drift_uv": 0}}
+NO_EYES = {"synthetic_eye": {"blinks_per_minute": 0, "eye_movement_max_uv": 0}}
+
+
+def make_person_session(config, participant_id="P001", seed=3):
+    events = tuple(generate_event_schedule(config, participant_id, seed=seed))
+    return SyntheticDataSource(config, events=events, participant_id=participant_id, seed=seed).load()
+
+
+def test_first_half_is_blinks_and_second_half_is_looking_right_and_left():
+    config = load_config(overrides=QUIET)
+    calibration = make_calibration(make_person_session(config), config)
+    pz, horizontal, vertical = calibration.data[[2, 6, 7]]
+
+    assert calibration.duration_s == 60
+    blink_starts = np.flatnonzero((vertical[:-1] == 0) & (vertical[1:] > 0))
+    np.testing.assert_array_equal(blink_starts, np.arange(0, 7500, 500))  # one every 2 s
+    assert not vertical[7500:].any()
+    assert not horizontal[:7500].any()
+    np.testing.assert_allclose(horizontal[7500:8000], [90e-6] * 250 + [-90e-6] * 250)
+    np.testing.assert_allclose(pz, 0.05 * vertical + 0.01 * horizontal, atol=1e-18)
+
+
+def test_it_belongs_to_the_session_but_is_not_a_copy_of_it():
+    config = load_config()
+    session = make_person_session(config)
+    calibration = make_calibration(session, config)
+
+    assert calibration.channels == session.channels
+    assert calibration.events == ()
+    for name in ("participant_id", "session_id", "seed"):
+        assert calibration.metadata[name] == session.metadata[name]
+    same_minute = session.data[2, :calibration.n_samples]
+    assert abs(np.corrcoef(same_minute, calibration.data[2])[0, 1]) < 0.2
+
+
+def test_the_same_session_repeats_and_another_person_or_seed_differs():
+    config = load_config()
+    first, again, person, seed = (
+        make_calibration(make_person_session(config, *who), config).data
+        for who in (("P001", 3), ("P001", 3), ("P002", 3), ("P001", 4))
+    )
+
+    np.testing.assert_array_equal(first, again)
+    assert not np.array_equal(first, person)
+    assert not np.array_equal(first, seed)
+
+
+@pytest.mark.parametrize("channel", [0, 1, 2])  # Fz, Cz, Pz
+def test_it_removes_most_of_each_blink(channel):
+    config = load_config()
+    session = make_person_session(config)
+    no_eyes = make_person_session(load_config(overrides=NO_EYES))
+
+    cleaned = remove_eye_signal(session, make_calibration(session, config), config.eog_regression)
+
+    in_blinks = session.data[7] > 150e-6
+    before = np.abs(session.data - no_eyes.data)[channel, in_blinks].mean()
+    after = np.abs(cleaned.data - no_eyes.data)[channel, in_blinks].mean()
+    assert after < 0.5 * before

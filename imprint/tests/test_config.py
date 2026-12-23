@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from imprint.config import BlinkCheckSettings, SyntheticEyeSettings, default_config_path, load_config
+from imprint.config import BlinkCheckSettings, EogRegressionSettings, SyntheticEyeSettings, default_config_path, load_config
 from imprint.data.synthetic import generate_recording_data
 
 
@@ -40,6 +40,7 @@ def test_default_toml_loads_all_sections_and_approved_values():
         share_difference_threshold=0.10,
         significance_level=0.05,
     )
+    assert config.eog_regression == EogRegressionSettings(learn_low_hz=0.5, learn_high_hz=6.0)
     assert config.synthetic_eye == SyntheticEyeSettings(
         blinks_per_minute=12.0,
         blink_rate_spread=0.4,
@@ -54,6 +55,10 @@ def test_default_toml_loads_all_sections_and_approved_values():
         eye_movement_max_uv=30.0,
         eye_movement_interval_s=3.0,
         eye_movement_shares=(("Fz", 0.05), ("Cz", 0.03), ("Pz", 0.01), ("P3", -0.02), ("P4", 0.02), ("Oz", 0.0)),
+        calibration_duration_s=60.0,
+        calibration_blink_interval_s=2.0,
+        calibration_look_interval_s=1.0,
+        calibration_look_uv=180.0,
     )
     assert config.attention_evaluation.attention_threshold == pytest.approx(0.8)
     assert config.additional_deception_checks.deception_checks_threshold == pytest.approx(0.99)
@@ -109,6 +114,8 @@ def test_nested_overrides_change_effective_settings_and_generator_behavior():
         ({"blink_check": {"channels": ["VEOG", "VEOG"]}}, "one or two different channel names"),
         ({"blink_check": {"blink_threshold_uv": 0}}, "blink_threshold_uv must be positive"),
         ({"blink_check": {"window_step_ms": 101}}, "window_step_ms must not exceed"),
+        ({"eog_regression": {"learn_low_hz": 6}}, "learn_low_hz < learn_high_hz"),
+        ({"synthetic_eye": {"calibration_duration_s": 0}}, "calibration_duration_s must be positive"),
         ({"blink_check": {"window_ms": 1001}}, "window_ms must not exceed blink_check.time_after_picture_ms"),
         ({"blink_check": {"time_after_picture_ms": 0}}, "time_after_picture_ms must be positive"),
         ({"blink_check": {"time_after_picture_ms": 2001}}, "must not exceed session.inter_picture_interval_min_seconds"),

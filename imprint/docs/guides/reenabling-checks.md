@@ -1,6 +1,8 @@
 # Re-enabling the reaction-time checks
 
-The reaction-time checks have code and tests but are not connected.
+The reaction-time checks are switched off: `analysis/reaction_time.py` is commented out, and its tests
+were deleted on 2026-12-23. The last commit with the working file and both test files is `c22a1b4`.
+
 The last commit with the reaction-time integration is `463c827^`:
 
 ```bash
@@ -12,9 +14,15 @@ Copy only the parts you need. **Do not check out the old files whole**: that wou
 participant-report and Irrelevance check fixes, and bring back the replaced
 `_create_participant_rng` method (use `participant_rng`).
 
-Test paths below are under `imprint/tests/`. Skipped tests carry a `skip` mark with a reason.
+Test paths below are under `imprint/tests/`. Once restored, 10 of the tests carry a `skip` mark with a reason.
 
-## Reaction-time checks (10 skipped tests)
+## Reaction-time checks
+
+First, bring back the code and tests (run from `imprint/`):
+
+```bash
+git restore --source=c22a1b4 -- src/imprint/analysis/reaction_time.py tests/test_reaction_time.py tests/test_reaction_time_integration.py
+```
 
 Code:
 

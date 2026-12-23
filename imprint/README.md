@@ -98,13 +98,15 @@ A shared Recording/source contract and synthetic generation code exist, includin
 
 ### EOG regression and blink checks (IMPRINT-22/23/24)
 
-`processing/eog_regression.py` removes the eye signal from the brain channels when `analyze()` is given a calibration recording. `analysis/blink_check.py` checks whether the participant blinks more on Probe pictures, and `analyze()` always runs it. The rules, settings and limits are in [EOG_AND_BLINK_LOGIC.md](docs/EOG_AND_BLINK_LOGIC.md).
+`processing/eog_regression.py` removes the eye signal from the brain channels when `analyze()` is given a calibration recording. For a simulated session, `make_calibration(session, config)` creates one. `analysis/blink_check.py` checks whether the participant blinks more on Probe pictures, and `analyze()` always runs it. The rules, settings and limits are in [EOG_AND_BLINK_LOGIC.md](docs/EOG_AND_BLINK_LOGIC.md).
 
 ### Recognition decision (IMPRINT-19)
 
 `calculate_recognition_decision()` runs the pasted Task 19 probe-count, recording-quality, attention, per-item Irrelevance, and primary Probe-vs-Irrelevance bootstrap checks, after the blink check result that its caller passes in. It receives validated config, RNG, and seed from its caller to match the current bootstrap API. It has no RT check calls; those can be added separately later. The per-item Irrelevance check reports `PASSED`, `DETECTED`, or `INSUFFICIENT_DATA` (fewer than two items, or empty or non-finite measurements); only `DETECTED` sets `investigation_required`. The project still has no continuous-recording-to-decision orchestrator.
 
 ### Reaction-time event candidates (IMPRINT-25, Part 2)
+
+**Switched off:** `analysis/reaction_time.py` is commented out, so the checks described below cannot be used now. See [reenabling-checks.md](docs/guides/reenabling-checks.md).
 
 `analysis.reaction_time` provides a typed event-linked RT extraction contract separate from P300 recognition. It reports a candidate duration in milliseconds only when event order has exactly one stimulus awaiting response, exactly one subsequent response before the next stimulus, no unsupported event in between, and event row order agrees with available timestamps and sample indices. Timestamp differences are preferred when both event timestamps exist. If timestamps are absent, sample-index differences require an explicitly supplied positive sampling frequency; the synthetic default sampling rate is never assumed. Responses before the first stimulus, missing responses, multiple responses, invalid/non-chronological times, unknown response codes, metadata conflicts, and unmatched/ambiguous events remain explicit in link statuses or issues; invalid records never receive a candidate RT.
 

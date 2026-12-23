@@ -4,7 +4,7 @@ Blinking causes two separate problems, and each has its own file:
 
 | Problem | File | Main function |
 |---|---|---|
-| A blink leaks into the brain channels and distorts the P300 | `processing/eog_regression.py` | `remove_eye_signal(recording, calibration)` returns a corrected recording |
+| A blink leaks into the brain channels and distorts the P300 | `processing/eog_regression.py` | `remove_eye_signal(recording, calibration, settings)` returns a corrected recording |
 | A person may blink on purpose at Probe pictures to hide recognition | `analysis/blink_check.py` | `check_blinks(recording, config)` returns one `CheckResult` |
 
 EOG is the electrical signal of the eyes, recorded by the eye channels.
@@ -20,7 +20,7 @@ EOG is the electrical signal of the eyes, recorded by the eye channels.
 
 The calibration is a separate recording from the same session. It shows how strongly each eye channel reaches each brain channel.
 
-1. Subtract each channel's calibration mean.
+1. Keep only the slow part of the calibration, 0.5 to 6 Hz. Faster brain waves, such as alpha, can be mistaken for eye signal.
 2. Fit least-squares slopes from the eye channels to each brain channel.
 3. Correct the session recording:
 
@@ -34,9 +34,9 @@ It stops with an error if:
 - the two recordings differ in participant, `session_id`, channels or sampling rate;
 - the calibration is the session recording itself or a copy of it;
 - there are no eye or brain channels, or an eye channel is constant in either recording;
-- the eye channels are too similar to separate, or there are too few calibration samples.
+- the eye channels are too similar to separate, or the calibration is too short to filter.
 
-**Numerical details:** the first sample is subtracted before the mean, so a large constant offset does not hide small changes. Each eye channel is divided by its largest value before fitting. The eye channels count as too similar below a relative cutoff of max(√ε, ε × samples), where ε is float64 precision.
+**Numerical details:** the first sample is subtracted before filtering, so a large constant offset does not hide small changes. Each eye channel is divided by its largest value before fitting. The eye channels count as too similar below a relative cutoff of max(√ε, ε × samples), where ε is float64 precision.
 
 ## Checking blinks
 
@@ -69,11 +69,11 @@ They are all in `[blink_check]` in `configs/default.toml`. None is approved by t
 | `share_difference_threshold` | 0.10 | Smallest suspicious difference in blink share |
 | `significance_level` | 0.05 | p-value limit |
 
-Removing the eye signal has no settings.
+Removing the eye signal has two settings, in `[eog_regression]`: `learn_low_hz` (0.5) and `learn_high_hz` (6).
 
 ## Limits
 
-- Simulated deliberate blinkers blink more on Probe pictures, starting 300 to 600 ms after the picture. The blink check catches most of them, but it can miss someone who also blinks a lot after other pictures. There is no simulated calibration recording, so EOG regression does not run on simulated sessions.
+- Simulated deliberate blinkers blink more on Probe pictures, starting 300 to 600 ms after the picture. The blink check catches most of them, but it can miss someone who also blinks a lot after other pictures. `make_calibration` creates the calibration of a simulated session. The notebooks do not use it yet, so their sessions are not cleaned.
 - Regression removes everything that resembles the eye signal, including real brain activity.
 - Nothing here has been tested on real Imprint recordings. The physical eye channels and their polarity are not decided.
 - On ERP CORE participant `sub-001`, Jasmine recorded 21 of 200 pictures as blinks with the earlier version (2026-12-14). The dataset has no blink labels, so this is not an accuracy figure.

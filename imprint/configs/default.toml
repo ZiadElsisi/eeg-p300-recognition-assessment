@@ -76,6 +76,12 @@ minimum_trials = 10                # Usable Probe and Irrelevance pictures, each
 share_difference_threshold = 0.10  # Probe blink share minus Irrelevance blink share.
 significance_level = 0.05          # Fisher's exact test.
 
+[eog_regression]
+# PROVISIONAL. Learn from the slow part of the calibration, where blinks are strong.
+# Faster brain waves, such as alpha (8-13 Hz), can be mistaken for eye signal.
+learn_low_hz = 0.5
+learn_high_hz = 6.0
+
 [countermeasure]
 irrelevance_comparison_threshold = 0.99
 reaction_time_difference_threshold_ms = 50.0
@@ -160,6 +166,10 @@ deliberate_blink_chance = 0.60         # ASSUMPTION: deliberate blinkers also bl
 deliberate_blink_delay_range_ms = [300.0, 600.0] # When those blinks start: during the P300.
 eye_movement_max_uv = 30.0             # Largest change in EYE_HORIZONTAL; 0 switches movements off.
 eye_movement_interval_s = 3.0          # ASSUMPTION: average time between two movements.
+calibration_duration_s = 60.0          # First half: repeated blinks. Second half: looking from side to side.
+calibration_blink_interval_s = 2.0     # ASSUMPTION: one blink every 2 s.
+calibration_look_interval_s = 1.0      # ASSUMPTION: change side every 1 s.
+calibration_look_uv = 180.0            # ASSUMPTION: change in EYE_HORIZONTAL from one side to the other.
 
 [synthetic_eye.blink_shares]
 # Share of the EYE_VERTICAL blink that reaches each brain channel.

@@ -184,6 +184,10 @@ class SyntheticEyeSettings:
     eye_movement_max_uv: float
     eye_movement_interval_s: float
     eye_movement_shares: tuple[tuple[str, float], ...]
+    calibration_duration_s: float
+    calibration_blink_interval_s: float
+    calibration_look_interval_s: float
+    calibration_look_uv: float
 
     def __post_init__(self) -> None:
         for name in (
@@ -192,8 +196,12 @@ class SyntheticEyeSettings:
         ):
             if finite_real(f"synthetic_eye.{name}", getattr(self, name)) < 0:
                 raise ValueError(f"synthetic_eye.{name} must be non-negative")
-        if finite_real("synthetic_eye.eye_movement_interval_s", self.eye_movement_interval_s) <= 0:
-            raise ValueError("synthetic_eye.eye_movement_interval_s must be positive")
+        for name in (
+            "eye_movement_interval_s", "calibration_duration_s", "calibration_blink_interval_s",
+            "calibration_look_interval_s", "calibration_look_uv",
+        ):
+            if finite_real(f"synthetic_eye.{name}", getattr(self, name)) <= 0:
+                raise ValueError(f"synthetic_eye.{name} must be positive")
 
         durations = [finite_real("synthetic_eye.blink_duration_range_ms", value) for value in self.blink_duration_range_ms]
         if len(durations) != 2 or not 0 < durations[0] <= durations[1]:
@@ -269,6 +277,20 @@ class BlinkCheckSettings:
         fraction("blink_check.share_difference_threshold", self.share_difference_threshold)
         if not 0 < finite_real("blink_check.significance_level", self.significance_level) < 1:
             raise ValueError("blink_check.significance_level must be above 0 and below 1")
+
+
+@dataclass(frozen=True)
+class EogRegressionSettings:
+    """The part of the calibration from which the eye signal amounts are learned."""
+
+    learn_low_hz: float
+    learn_high_hz: float
+
+    def __post_init__(self) -> None:
+        low = finite_real("eog_regression.learn_low_hz", self.learn_low_hz)
+        high = finite_real("eog_regression.learn_high_hz", self.learn_high_hz)
+        if not 0 < low < high:
+            raise ValueError("eog_regression must satisfy 0 < learn_low_hz < learn_high_hz")
 
 
 @dataclass(frozen=True)
@@ -475,6 +497,7 @@ class ImprintConfig:
     p300: P300Settings
     bootstrap: BootstrapSettings
     blink_check: BlinkCheckSettings
+    eog_regression: EogRegressionSettings
     countermeasure: CountermeasureSettings
     attention_evaluation: AttentionEvaluationSettings
     additional_deception_checks: AdditionalDeceptionChecksSettings

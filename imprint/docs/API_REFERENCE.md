@@ -38,7 +38,7 @@ Recording (volts, channels × samples)
 
 The values above are the defaults in `imprint/configs/default.toml`.
 
-**Present in the code but not run by the pipeline:** both reaction-time checks. See [reenabling-checks.md](guides/reenabling-checks.md).
+**Switched off (commented out):** both reaction-time checks. See [reenabling-checks.md](guides/reenabling-checks.md).
 
 ---
 
@@ -80,7 +80,8 @@ The package also re-exports `load_config`, `default_config_path` and every setti
 | `SessionSettings` | `[session]` | Experiment design: pictures, repetitions, blocks, timing. |
 | `SyntheticSettings` | `[synthetic]` | Noise amplitudes and bands for synthetic EEG. Channel count, rate and seed come from other sections. |
 | `SyntheticP300Settings` | `[synthetic_p300]` | Simulated P300 latency, width, amplitudes and channel gains. |
-| `SyntheticEyeSettings` | `[synthetic_eye]` | Simulated blinks and sideways eye movements: rate, size, length, timing, the share that reaches each brain channel, and how often deliberate blinkers blink on Probe. |
+| `SyntheticEyeSettings` | `[synthetic_eye]` | Simulated blinks and sideways eye movements: rate, size, length, timing, the share that reaches each brain channel, how often deliberate blinkers blink on Probe, and the calibration recording. |
+| `EogRegressionSettings` | `[eog_regression]` | The frequencies of the calibration from which the eye signal amounts are learned. |
 | `ReproducibilitySettings` | `[reproducibility]` | Default seed and provenance capture flags. |
 | `ImprintConfig` | whole file | All of the above plus reporting settings. Also checks consistency between sections. |
 
@@ -192,9 +193,9 @@ Signal operations. Each returns new objects and leaves its input unchanged.
 
 | API | What it does |
 |---|---|
-| `remove_eye_signal(recording, calibration) -> Recording` | Fits slopes from the eye channels to the brain channels on the calibration and subtracts the predicted eye signal. Raises `ValueError` if the calibration is not a separate recording of the same participant, session and setup, or if the fit is not possible. |
+| `remove_eye_signal(recording, calibration, settings: EogRegressionSettings) -> Recording` | Fits slopes from the eye channels to the brain channels on the slow part of the calibration (0.5 to 6 Hz) and subtracts the predicted eye signal. Raises `ValueError` if the calibration is not a separate recording of the same participant, session and setup, or if the fit is not possible. |
 
-Internal: `_fit_slopes`, `_check_calibration`, `_identity`, `_rows`. See [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md).
+Internal: `_slow_part`, `_fit_slopes`, `_check_calibration`, `_identity`, `_rows`. See [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md).
 
 ---
 
@@ -273,7 +274,9 @@ Internal: `_validate_dependencies`.
 
 Internal: `_eye_signal`, `_has_blink`, `_samples`. See [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md).
 
-### `analysis/reaction_time.py` (not used by the pipeline)
+### `analysis/reaction_time.py` (switched off)
+
+The whole file is commented out, so nothing below can be imported. See [reenabling-checks.md](guides/reenabling-checks.md).
 
 | API | What it does |
 |---|---|
@@ -327,8 +330,9 @@ Internal: `_sample_count`.
 | API | What it does |
 |---|---|
 | `generate_eye_signals(*, n_samples, sampling_rate_hz, channels, events, settings, rng, extra_probe_blink_chance=0.0) -> ndarray` | Returns blinks and sideways eye movements as `(channels, samples)` in volts. Movements go to the first eye channel, blinks to the second, and each brain channel gets its configured share of both. Ordinary blinks follow pictures of any type; extra blinks follow Probe pictures only. Blinks that overlap do not add up. Raises `ValueError` unless there are exactly two eye channels. |
+| `make_calibration(session, config) -> Recording` | Returns the 1-minute calibration recording of a simulated session: blinks in the first half, looking right and left in the second. It has the same participant, session and seed, its own background signal, and no events. The session needs a `participant_id`. |
 
-Internal: `_ordinary_blinks`, `_probe_blinks`, `_add_blink`, `_eye_movements`.
+Internal: `_ordinary_blinks`, `_probe_blinks`, `_add_blink`, `_eye_movements`, `_spread_to_channels`.
 
 ### `p300_generation.py`
 

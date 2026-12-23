@@ -111,6 +111,7 @@ class SyntheticDataSource(DataSource):
         provenance = RNGPlan(self.seed, self._participant_id).provenance()
         metadata: dict[str, Any] = {
             "source_id": "synthetic",
+            "session_id": "session-1", ## Each simulated person has one session
             "generator": "synthetic EEG generator",
             "recording_duration_s": data.shape[1] / float(config.signal.sampling_rate),
             "recording_n_samples": data.shape[1],
