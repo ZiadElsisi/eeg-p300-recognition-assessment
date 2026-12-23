@@ -47,6 +47,9 @@ def analysis_result():
             "bootstrap": {
                 "iterations": 40,
             },
+            "blink_check": {
+                "channels": ["EOG"],
+            },
         }
     )
 
@@ -138,6 +141,8 @@ def test_generate_participant_report(analysis_result):
     assert report["participant_id"] == "P001"
 
     assert report["recording_quality"] is True
+    assert report["eye_signal_removed"] is False
+    assert report["recognition"]["checks"]["blink_check"]["status"] == "passed"
 
     recognition = report["recognition"]
 
@@ -245,6 +250,7 @@ def test_report_preserves_unavailable_results():
     report = generate_participant_report(result)
 
     assert report["recording_quality"] is None
+    assert report["eye_signal_removed"] is None
 
     assert report["recognition"]["decision"] is None
     assert report["recognition"]["recognition_rate"] is None

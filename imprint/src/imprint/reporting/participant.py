@@ -72,6 +72,8 @@ def generate_participant_report(
 
         "recording_quality": result.recording_quality,
 
+        "eye_signal_removed": result.eye_signal_removed,
+
         "recognition": {
             "decision": _to_json_value(
                 recognition.result

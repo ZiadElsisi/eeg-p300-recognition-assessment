@@ -12,6 +12,8 @@ from ..processing.artifact_rejection import (
     ArtifactRejectionResult,
 )
 from ..processing.baseline import BaselineCorrection
+from ..processing.eog_regression import remove_eye_signal
+from .blink_check import check_blinks
 from .p300 import P300MeasurementSet, measure_p300
 from .data_preparation import data_preparation
 from .bootstrap import bootstrap, evaluate_bootstrap
@@ -22,6 +24,7 @@ from .recognition import (
 from .results import (
     BootstrapResult,
     CheckResult,
+    CheckStatus,
     ParticipantAnalysisResult,
     RecognitionDecision,
     RecognitionResult,
@@ -173,6 +176,7 @@ class ParticipantAnalysisPipeline:
             target_amplitudes: list[float],
             recording_quality: bool,
             *,
+            blink_check: CheckResult,
             participant_id: str,
     ) -> RecognitionResult:
         """Run the participant recognition decision."""
@@ -191,6 +195,7 @@ class ParticipantAnalysisPipeline:
             irrelevant_dict=irrelevant_dict,
             target_amplitude=target_amplitudes,
             recording_quality=recording_quality,
+            blink_check=blink_check,
             config=self.config,
             rng=rng,
             seed=seed,
@@ -228,8 +233,13 @@ class ParticipantAnalysisPipeline:
         *,
         participant_id: str,
         recording_quality: bool,
+        calibration_recording: Recording | None = None,
     ) -> ParticipantAnalysisResult:
-        """Analyze one participant's recording."""
+        """Analyze one participant's recording.
+
+        With a calibration recording from the same session, the eye signal is
+        removed from the brain channels first.
+        """
 
         self._validate_participant(
             recording,
@@ -238,6 +248,11 @@ class ParticipantAnalysisPipeline:
 
         if not isinstance(recording_quality, bool):
             raise TypeError("recording_quality must be a boolean")
+
+        # Blinks are checked on the original recording.
+        blink_check = check_blinks(recording, self.config)
+        if calibration_recording is not None:
+            recording = remove_eye_signal(recording, calibration_recording)
 
         # Preprocess EEG and retain artifact rejection records.
         rejection = self.preprocess(recording)
@@ -275,6 +290,7 @@ class ParticipantAnalysisPipeline:
 
         if rejection.inconclusive_required or missing_data:
             checks = {
+                "blink_check": blink_check,
                 "recording_quality_check": CheckResult(
                     passed=quality_passed,
                     measured_value=None,
@@ -295,8 +311,15 @@ class ParticipantAnalysisPipeline:
                     reason=" ".join(missing_data),
                 )
 
+            # As in the recognition decision, unchecked blinks mean no decision,
+            # unless the whole recording was rejected.
+            blinks_unchecked = blink_check.status is CheckStatus.INSUFFICIENT_DATA
             recognition = RecognitionResult(
-                result=RecognitionDecision.INCONCLUSIVE,
+                result=(
+                    None
+                    if blinks_unchecked and not rejection.inconclusive_required
+                    else RecognitionDecision.INCONCLUSIVE
+                ),
                 checks_dict=checks,
                 investigation_required=False,
                 recognition_rate=None,
@@ -311,6 +334,7 @@ class ParticipantAnalysisPipeline:
                 irrelevant_dict=irrelevant_dict,
                 target_amplitudes=target,
                 recording_quality=quality_passed,
+                blink_check=blink_check,
                 participant_id=participant_id,
             )
 
@@ -320,4 +344,5 @@ class ParticipantAnalysisPipeline:
             recognition=recognition,
             artifact_rejection=rejection,
             recording_quality=quality_passed,
+            eye_signal_removed=calibration_recording is not None,
         )

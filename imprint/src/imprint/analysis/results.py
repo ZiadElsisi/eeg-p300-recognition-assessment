@@ -90,6 +90,7 @@ class ParticipantAnalysisResult:
 
     artifact_rejection: ArtifactRejectionResult | None = None
     recording_quality: bool | None = None
+    eye_signal_removed: bool | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.participant_id, str) or not self.participant_id.strip():

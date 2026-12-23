@@ -18,6 +18,10 @@ from imprint.analysis.recognition import (
 from imprint.config import load_config
 from imprint.core import EventLabel
 
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
+)
+
 
 def _config(*, threshold=0.99, iterations=None):
     overrides = {"additional_deception_checks": {"deception_checks_threshold": threshold}}
@@ -264,6 +268,7 @@ def test_irrelevance_check_is_reported_separately_from_main_recognition_rate():
         target_amplitude=[100e-6] * 10,
         recording_quality=True,
         config=_config(),
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(16),
         seed=16,
     )
@@ -285,6 +290,7 @@ def test_insufficient_irrelevance_data_is_reported_without_detection_flag():
         target_amplitude=[100e-6] * 10,
         recording_quality=True,
         config=_config(),
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(17),
         seed=17,
     )

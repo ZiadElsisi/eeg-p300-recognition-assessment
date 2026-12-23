@@ -15,14 +15,22 @@ from imprint.core.recording import (
 from imprint.analysis.pipeline import ParticipantAnalysisPipeline
 from imprint.data.synthetic.randomness import participant_rng
 from imprint.analysis.bootstrap import evaluate_bootstrap
-from imprint.analysis.results import RecognitionDecision
-from imprint.analysis.results import ParticipantAnalysisResult
+from imprint.analysis.results import (
+    CheckResult,
+    CheckStatus,
+    ParticipantAnalysisResult,
+    RecognitionDecision,
+)
 from imprint.analysis.p300 import (
     P300Measurement,
     P300MeasurementSet,
     P300Exclusion,
 )
 from dataclasses import replace
+
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
+)
 
 
 def test_pipeline_measures_synthetic_recording():
@@ -203,6 +211,7 @@ def test_recognition_positive():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -223,6 +232,7 @@ def test_recognition_negative():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -243,6 +253,7 @@ def test_recognition_inconclusive_failed_attention():
         },
         target_amplitudes=[1e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -263,6 +274,7 @@ def test_recognition_inconclusive_poor_recording_quality():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=False,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -283,6 +295,7 @@ def test_recognition_inconclusive_insufficient_probes():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -305,6 +318,7 @@ def test_participant_analysis_result():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -338,6 +352,7 @@ def test_participant_result_rejects_mixed_participants():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -384,6 +399,7 @@ def test_participant_result_rejects_mixed_exclusions():
         },
         target_amplitudes=[12e-6] * 10,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -639,6 +655,7 @@ def test_recognition_is_reproducible_per_participant():
         irrelevant_dict,
         target,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -648,6 +665,7 @@ def test_recognition_is_reproducible_per_participant():
         irrelevant_dict,
         target,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P002",
     )
 
@@ -657,6 +675,7 @@ def test_recognition_is_reproducible_per_participant():
         irrelevant_dict,
         target,
         recording_quality=True,
+        blink_check=NO_BLINKS,
         participant_id="P001",
     )
 
@@ -899,6 +918,9 @@ def test_analyze_end_to_end(case, expected_decision):
         "bootstrap": {
             "iterations": 40,
         },
+        "blink_check": {
+            "channels": ["EOG"],
+        },
     }
 
     config = load_config(overrides=overrides)
@@ -1001,3 +1023,94 @@ def test_analyze_rejects_mixed_participant_events():
             participant_id="P001",
             recording_quality=True,
         )
+
+
+def _blink_config(**changes):
+    """Read the short test recording, whose only eye channel is called EOG."""
+    return load_config(overrides={
+        "filtering": {"filter_order": 4},
+        "session": {"picture_duration_ms": 1500},
+        "bootstrap": {"iterations": 40},
+        "blink_check": {"channels": ["EOG"], **changes},
+    })
+
+
+def _with_eye_signal(recording, blinking, *, leak=0.0):
+    """Add a blink to the chosen pictures, with a share of it reaching the brain channel."""
+    eye = np.zeros(recording.n_samples)
+    for event in recording.events:
+        if event.label in blinking:
+            start = event.sample_index + 25
+            eye[start:start + 50] = 200e-6 * np.hanning(50)
+    data = recording.data.copy()
+    data[0] += leak * eye
+    data[1] = eye
+    return replace(recording, data=data)
+
+
+def test_blinking_on_probe_makes_the_result_inconclusive():
+    recording = _with_eye_signal(_make_analysis_recording(), {EventLabel.PROBE})
+
+    result = ParticipantAnalysisPipeline(_blink_config()).analyze(
+        recording, participant_id="P001", recording_quality=True
+    )
+
+    assert result.recognition.result is RecognitionDecision.INCONCLUSIVE
+    assert result.recognition.checks_dict["blink_check"].status is CheckStatus.DETECTED
+
+
+def test_blinking_on_every_picture_does_not_stop_the_decision():
+    recording = _with_eye_signal(_make_analysis_recording(), set(EventLabel))
+
+    result = ParticipantAnalysisPipeline(_blink_config()).analyze(
+        recording, participant_id="P001", recording_quality=True
+    )
+
+    assert result.recognition.result is RecognitionDecision.RECOGNISE
+    assert result.recognition.checks_dict["blink_check"].status is CheckStatus.PASSED
+
+
+@pytest.mark.parametrize("case, decision", [
+    ("positive", None),
+    ("missing_target", None),
+    ("all_rejected", RecognitionDecision.INCONCLUSIVE),
+])
+def test_without_the_eye_channel_there_is_no_decision(case, decision):
+    pipeline = ParticipantAnalysisPipeline(_blink_config(channels=["VEOG"]))
+
+    result = pipeline.analyze(
+        _make_analysis_recording(case), participant_id="P001", recording_quality=True
+    )
+
+    assert result.recognition.result is decision
+    assert result.recognition.checks_dict["blink_check"].status is CheckStatus.INSUFFICIENT_DATA
+
+
+def test_a_calibration_recording_removes_the_eye_signal_from_the_p300():
+    clean = _make_analysis_recording()
+    leaking = _with_eye_signal(clean, set(EventLabel), leak=0.3)
+    eye = np.random.default_rng(1).normal(scale=100e-6, size=1000)
+    calibration = replace(
+        clean,
+        data=np.vstack((0.3 * eye, eye)),
+        events=(),
+        metadata={**clean.metadata, "recording_id": "calibration-001"},
+    )
+    pipeline = ParticipantAnalysisPipeline(_blink_config())
+
+    def analyze(recording, **options):
+        return pipeline.analyze(
+            recording, participant_id="P001", recording_quality=True, **options
+        )
+
+    def amplitudes(result):
+        return [item.p300_amplitude_v for item in result.p300_measurements.measurements]
+
+    expected = analyze(clean)
+    uncorrected = analyze(leaking)
+    corrected = analyze(leaking, calibration_recording=calibration)
+
+    assert np.abs(np.subtract(amplitudes(uncorrected), amplitudes(expected))).max() > 1e-7
+    np.testing.assert_allclose(amplitudes(corrected), amplitudes(expected), atol=1e-12)
+    assert corrected.eye_signal_removed is True
+    assert uncorrected.eye_signal_removed is False

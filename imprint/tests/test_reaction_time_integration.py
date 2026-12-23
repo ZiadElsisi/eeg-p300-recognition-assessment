@@ -5,7 +5,7 @@ from imprint.analysis.reaction_time import (
     extract_event_linked_reaction_times,
 )
 from imprint.analysis.recognition import calculate_recognition_decision
-from imprint.analysis.results import CheckStatus
+from imprint.analysis.results import CheckResult, CheckStatus
 from imprint.config import load_config
 from imprint.core import EventLabel
 import numpy as np
@@ -14,6 +14,11 @@ import pytest
 
 pytestmark = pytest.mark.skip(
     reason="Reaction-time checks are not connected to recognition."
+)
+
+
+NO_BLINKS = CheckResult(
+    passed=True, measured_value=0.0, threshold=0.10, reason="", status=CheckStatus.PASSED
 )
 
 
@@ -61,6 +66,7 @@ def _recognition(
         target_amplitude=[100e-6] * 10,
         recording_quality=True,
         config=config or load_config(),
+        blink_check=NO_BLINKS,
         rng=np.random.default_rng(402),
         seed=402,
         reaction_time_extraction=reaction_time_extraction,
