@@ -2,7 +2,7 @@
 
 **Scope:** the current state of Imprint only, not the older research code at the repository root. If this document and the code disagree, the code is right.
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-24
 
 | Looking for | Go to |
 |---|---|
@@ -27,6 +27,7 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | EOG regression | Working in the pipeline when a calibration recording is given. The simulator can make one, but the notebooks do not use it yet |
 | ERP Core P3 source adapter | Written and tested; the raw dataset is not in the project |
 | Blink simulation | Ordinary blinks, sideways eye movements and the extra Probe blinks of deliberate blinkers work. The blink check catches most of the deliberate blinkers. The calibration recording works |
+| Demo page | The participant and playback screens work with mock data; see [frontend/README.md](../../frontend/README.md). The Python program that serves it and the result screen are not built |
 | Command line, hardware input, learned recording quality | Not started |
 
 **Latest test run (2026-12-23):** 495 passed, 0 skipped, 0 failed. The reaction-time checks and the ERP Core reaction-time parser have no tests.

@@ -1,0 +1,71 @@
+/* The bar stays in place when the page scrolls, so its label is always visible. */
+.top-bar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: var(--layout-top-bar-height);
+  padding: 0 var(--layout-content-padding);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.top-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-compact);
+  color: var(--color-brand-primary);
+  font: var(--text-h2);
+}
+
+/* The playback screen of the design has a larger brand and a title beside it. */
+.top-bar--titled .top-bar__brand {
+  font: var(--text-h1);
+}
+
+.top-bar__title {
+  margin-left: var(--space-related-content);
+  padding-left: var(--space-related-content);
+  border-left: 1px solid var(--color-border);
+  font: var(--text-h2);
+  line-height: 24px;
+}
+
+.top-bar__label {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: var(--space-tight) var(--space-control-gap);
+  background: var(--color-info-light);
+  border-radius: var(--radius-full);
+  color: var(--color-brand-deep);
+  font: var(--text-label);
+}
+
+@media (max-width: 599px) {
+  .top-bar {
+    padding: 0 var(--space-component-padding);
+  }
+
+  .top-bar--titled .top-bar__brand {
+    font: var(--text-h3);
+  }
+
+  .top-bar__title {
+    margin-left: var(--space-control-gap);
+    padding-left: var(--space-control-gap);
+    font: var(--text-label);
+  }
+
+  .top-bar__label {
+    padding: var(--space-tight) var(--space-compact);
+    font: var(--text-caption);
+  }
+}
+
+/* The narrowest phones have no room for the brand name beside the title and the label. */
+@media (max-width: 359px) {
+  .top-bar--titled .top-bar__brand span {
+    display: none;
+  }
+}

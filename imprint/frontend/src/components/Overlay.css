@@ -1,0 +1,12 @@
+.overlay {
+  max-width: calc(100vw - 2 * var(--space-component-padding));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  color: inherit;
+}
+
+.overlay::backdrop {
+  background: rgb(24 35 45 / 40%);
+}
