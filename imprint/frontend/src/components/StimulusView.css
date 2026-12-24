@@ -1,0 +1,45 @@
+.stimulus-view h2 {
+  margin-bottom: var(--space-control-gap);
+  font: var(--text-h3);
+}
+
+.stimulus-view__screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 184px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  color: var(--color-text-secondary);
+  font: var(--text-body-small);
+}
+
+.stimulus-view__screen img {
+  max-width: 90%;
+  height: 144px;
+  object-fit: contain;
+}
+
+.stimulus-view__screen img[hidden] {
+  display: none;
+}
+
+.stimulus-view__plus {
+  color: var(--color-text-primary);
+  font: var(--text-h1);
+}
+
+/* The height stays when there is no type, so that nothing moves between pictures. */
+.stimulus-view__type {
+  min-height: 26px;
+  margin-top: var(--space-control-gap);
+  font: var(--text-h3);
+  text-align: center;
+}
+
+.stimulus-view__caption {
+  margin-top: var(--space-tight);
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}

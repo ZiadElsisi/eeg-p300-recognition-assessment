@@ -1,0 +1,68 @@
+.playback-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--layout-top-bar-height));
+}
+
+.playback-screen__workspace {
+  display: flex;
+  flex: 1;
+  gap: var(--space-section-gap);
+  padding: var(--layout-content-padding);
+}
+
+.playback-screen__side {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-section-gap);
+  width: 384px;
+  padding: var(--space-section-gap);
+  background: var(--color-surface);
+  border-radius: var(--radius-large);
+}
+
+.playback-screen__side .channel-select {
+  padding-top: var(--space-section-gap);
+  border-top: 1px solid var(--color-border);
+}
+
+.playback-screen__result {
+  height: 48px;
+  margin-top: auto;
+  background: var(--color-info);
+  border: 0;
+  border-radius: var(--radius-medium);
+  color: var(--color-surface);
+  font: var(--text-button);
+  cursor: default;
+}
+
+@media (max-width: 1199px) {
+  .playback-screen__side {
+    width: 300px;
+  }
+}
+
+/* The design covers desktop only, so smaller screens keep its style in one column. */
+@media (max-width: 899px) {
+  .playback-screen__workspace {
+    flex-direction: column;
+  }
+
+  .playback-screen__side {
+    order: -1;
+    width: auto;
+  }
+}
+
+@media (max-width: 599px) {
+  .playback-screen__workspace {
+    gap: var(--space-component-padding);
+    padding: var(--space-component-padding);
+  }
+
+  .playback-screen__side {
+    padding: var(--space-component-padding);
+  }
+}

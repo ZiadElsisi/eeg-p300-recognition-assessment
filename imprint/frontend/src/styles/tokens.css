@@ -1,0 +1,53 @@
+/* Design tokens from the Figma file "P300 Design System". */
+:root {
+  /* colors/... */
+  --color-brand-primary: #2563a6;
+  --color-brand-deep: #174a73;
+  --color-text-primary: #18232d;
+  --color-text-secondary: #53616d;
+  --color-text-muted: #75818b;
+  --color-surface: #ffffff;
+  --color-background: #faf9f6;
+  --color-border: #d7dce1;
+  --color-disabled-background: #e9ecef;
+  --color-disabled-text: #8a939b;
+  --color-info: #3478a8;
+  --color-info-light: #e5edf3;
+  --color-success-light: #e8f1ec;
+  --color-clinical-teal: #16877a;
+  --color-data-reference: #6f7780;
+  --color-error: #b84242;
+  --color-error-light: #f3e5e5;
+
+  /* Spacing */
+  --space-tight: 4px;
+  --space-compact: 8px;
+  --space-control-gap: 12px;
+  --space-component-padding: 16px;
+  --space-related-content: 20px;
+  --space-section-gap: 24px;
+  --space-content-group: 32px;
+  --space-large-section-gap: 40px;
+  --space-page-section: 48px;
+
+  /* Layout */
+  --layout-content-padding: 32px;
+  --layout-top-bar-height: 64px;
+
+  /* Radius */
+  --radius-small: 4px;
+  --radius-medium: 8px;
+  --radius-large: 12px;
+  --radius-full: 999px;
+
+  /* texts/... */
+  --font-family: 'Inter', sans-serif;
+  --text-h1: 600 30px/36px var(--font-family);
+  --text-h2: 600 24px/30px var(--font-family);
+  --text-h3: 600 20px/26px var(--font-family);
+  --text-body: 400 16px/24px var(--font-family);
+  --text-body-small: 400 14px/20px var(--font-family);
+  --text-caption: 400 12px/16px var(--font-family);
+  --text-label: 500 14px/20px var(--font-family);
+  --text-button: 500 14px/20px var(--font-family);
+}

@@ -1,0 +1,86 @@
+.participant-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-compact);
+  /* Five rows are visible, as in the design. A longer list scrolls. */
+  max-height: calc(5 * 48px + 4 * var(--space-compact));
+  overflow-y: auto;
+}
+
+/* A 4px bar with a 12px gap beside the rows. The transparent border makes the gap. */
+.participant-list::-webkit-scrollbar {
+  width: calc(4px + var(--space-control-gap));
+}
+
+.participant-list::-webkit-scrollbar-track,
+.participant-list::-webkit-scrollbar-thumb {
+  border-left: var(--space-control-gap) solid transparent;
+  border-radius: 14px 2px 2px 14px / 2px;
+  background-clip: padding-box;
+}
+
+.participant-list::-webkit-scrollbar-track {
+  background-color: var(--color-disabled-background);
+}
+
+.participant-list::-webkit-scrollbar-thumb {
+  background-color: var(--color-brand-deep);
+}
+
+/* Firefox cannot style the bar in detail. */
+@supports not selector(::-webkit-scrollbar) {
+  .participant-list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-brand-deep) var(--color-disabled-background);
+  }
+}
+
+.participant-list__row {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-control-gap);
+  height: 48px;
+  padding: 0 var(--space-component-padding);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.participant-list__row:hover {
+  border-color: var(--color-brand-primary);
+}
+
+.participant-list__row:has(:checked) {
+  background: var(--color-info-light);
+  border-color: var(--color-brand-primary);
+  color: var(--color-brand-deep);
+}
+
+.participant-list__row:has(:focus-visible) {
+  outline: 2px solid var(--color-brand-primary);
+  outline-offset: -2px;
+}
+
+.participant-list__code {
+  flex: 1;
+  min-width: 0;
+}
+
+.participant-list__indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--color-text-muted);
+  border-radius: var(--radius-full);
+}
+
+.participant-list__row:has(:checked) .participant-list__indicator {
+  background: var(--color-brand-primary);
+  border: 0;
+}

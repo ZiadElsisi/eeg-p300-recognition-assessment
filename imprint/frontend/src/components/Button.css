@@ -1,0 +1,22 @@
+.button {
+  min-width: 150px;
+  height: 40px;
+  padding: 0 var(--space-component-padding);
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: var(--color-brand-primary);
+  color: var(--color-surface);
+  font: var(--text-button);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-brand-deep);
+}
+
+.button:disabled {
+  background: var(--color-disabled-background);
+  color: var(--color-disabled-text);
+  cursor: default;
+}

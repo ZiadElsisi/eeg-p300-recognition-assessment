@@ -1,0 +1,67 @@
+.loading-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-control-gap);
+  width: 440px;
+  max-width: 100%;
+  padding: var(--space-section-gap);
+}
+
+.loading-card__summary {
+  display: flex;
+  gap: var(--space-component-padding);
+}
+
+.loading-card__icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: var(--color-info-light);
+  border-radius: var(--radius-medium);
+}
+
+.loading-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-tight);
+}
+
+.loading-card__copy h2 {
+  font: var(--text-h3);
+}
+
+.loading-card__copy p {
+  color: var(--color-text-secondary);
+  font: var(--text-body-small);
+}
+
+.loading-card__track {
+  height: 8px;
+  overflow: hidden;
+  background: var(--color-info-light);
+  border-radius: var(--radius-full);
+}
+
+/* The page does not know how much is left, so the bar moves instead of filling up. */
+.loading-card__fill {
+  width: 50%;
+  height: 100%;
+  background: var(--color-brand-primary);
+  border-radius: var(--radius-full);
+  animation: loading-card-move 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes loading-card-move {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-card__fill {
+    animation: none;
+  }
+}

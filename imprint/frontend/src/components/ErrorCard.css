@@ -1,0 +1,30 @@
+.error-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-control-gap);
+  align-items: center;
+  padding: var(--space-section-gap);
+}
+
+.error-card h2 {
+  color: var(--color-error);
+  font: var(--text-h3);
+  text-align: center;
+}
+
+.error-card__message {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-control-gap);
+  width: 328px;
+  max-width: 100%;
+  padding: var(--space-control-gap);
+  background: var(--color-error-light);
+  border-radius: var(--radius-medium);
+  font: var(--text-body-small);
+}
+
+.error-card__message p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

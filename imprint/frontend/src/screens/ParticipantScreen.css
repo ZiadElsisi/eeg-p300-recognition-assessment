@@ -1,0 +1,90 @@
+.participant-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-content-group);
+  max-width: calc(910px + 2 * var(--layout-content-padding));
+  margin: 0 auto;
+  padding: var(--space-page-section) var(--layout-content-padding);
+}
+
+.participant-screen__heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-compact);
+}
+
+.participant-screen__heading h1 {
+  font: var(--text-h1);
+}
+
+.participant-screen__heading p {
+  color: var(--color-text-secondary);
+}
+
+.participant-screen__panel {
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+}
+
+.participant-screen__recordings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-related-content);
+  padding: var(--space-section-gap);
+}
+
+.participant-screen__recordings > h2 {
+  font: var(--text-h3);
+}
+
+.participant-screen__note {
+  color: var(--color-text-secondary);
+}
+
+.participant-screen__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-component-padding);
+  padding: var(--space-section-gap);
+  font: var(--text-h2);
+}
+
+.participant-screen__action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-section-gap);
+  padding: var(--space-component-padding) var(--space-section-gap);
+  border-top: 1px solid var(--color-border);
+}
+
+.participant-screen__action p {
+  flex: 1;
+  color: var(--color-brand-deep);
+  font: var(--text-body-small);
+}
+
+/* Phones. The design covers desktop only, so this keeps its style in one column. */
+@media (max-width: 599px) {
+  .participant-screen {
+    gap: var(--space-section-gap);
+    padding: var(--space-section-gap) var(--space-component-padding);
+  }
+
+  .participant-screen__recordings {
+    padding: var(--space-component-padding);
+  }
+
+  .participant-screen__action {
+    flex-direction: column;
+    gap: var(--space-control-gap);
+    align-items: stretch;
+    padding: var(--space-component-padding);
+  }
+
+  .participant-screen__action p:empty {
+    display: none;
+  }
+}
