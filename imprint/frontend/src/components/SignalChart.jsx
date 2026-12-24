@@ -58,10 +58,7 @@ export default function SignalChart({ ref, session, values, channels, unavailabl
       <div className="signal-chart__plot" style={{ '--rows': channels.length }}>
         <canvas ref={canvas} role="img" aria-label={`Moving signals of ${names}`} />
       </div>
-      <div className="signal-chart__footer">
-        <p>Simulated data</p>
-        <p>Time relative to playback</p>
-      </div>
+      <p className="signal-chart__footer">Time relative to playback</p>
     </section>
   )
 }

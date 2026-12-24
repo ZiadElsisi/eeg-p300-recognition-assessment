@@ -1,4 +1,8 @@
+/* The bar stays in place when the page scrolls, so its label is always visible. */
 .top-bar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
   display: flex;
   align-items: center;
   height: var(--layout-top-bar-height);
@@ -28,6 +32,16 @@
   line-height: 24px;
 }
 
+.top-bar__label {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: var(--space-tight) var(--space-control-gap);
+  background: var(--color-info-light);
+  border-radius: var(--radius-full);
+  color: var(--color-brand-deep);
+  font: var(--text-label);
+}
+
 @media (max-width: 599px) {
   .top-bar {
     padding: 0 var(--space-component-padding);
@@ -41,5 +55,17 @@
     margin-left: var(--space-control-gap);
     padding-left: var(--space-control-gap);
     font: var(--text-label);
+  }
+
+  .top-bar__label {
+    padding: var(--space-tight) var(--space-compact);
+    font: var(--text-caption);
+  }
+}
+
+/* The narrowest phones have no room for the brand name beside the title and the label. */
+@media (max-width: 359px) {
+  .top-bar--titled .top-bar__brand span {
+    display: none;
   }
 }

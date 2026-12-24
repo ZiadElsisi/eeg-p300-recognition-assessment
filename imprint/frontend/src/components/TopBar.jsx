@@ -9,6 +9,7 @@ export default function TopBar({ title }) {
         <span>imprint</span>
       </div>
       {title && <h1 className="top-bar__title">{title}</h1>}
+      <p className="top-bar__label">Simulated data</p>
     </header>
   )
 }

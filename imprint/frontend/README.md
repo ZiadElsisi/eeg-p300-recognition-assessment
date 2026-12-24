@@ -19,6 +19,8 @@ The API sends only a `stimulus_id` for each picture. The drawings are the files 
 
 A channel whose values are all NaN is reported on the playback screen as not available, and the other channels keep working.
 
+The "Simulated data" label is in the top bar, which stays in place when the page scrolls.
+
 ## Status
 
 Built:
@@ -29,4 +31,3 @@ Built:
 Not built yet:
 
 - The result behind Show Result, which needs a reply defined in #49
-- The "simulated data" label on the participant screen (#48 asks for it to be always visible)
