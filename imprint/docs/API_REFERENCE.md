@@ -419,6 +419,14 @@ The only place that knows the true condition of a simulated participant. The ana
 | `extra_probe_blink_chance(condition, settings) -> float` | `deliberate_blink_chance` for `DELIBERATE_PROBE_BLINKERS`, otherwise 0. |
 | `generate_recordings_for_cohort(config, cohort, events_by_participant=None, *, seed=None) -> dict[str, Recording]` | One recording per participant, carrying no condition labels, creating schedules if none are given. |
 
+### `generate_edf_records.py`
+
+| API | What it does |
+|---|---|
+| `generate_synthetic_edf_records(ParticipanIDs, condition_counts, config, outputputPath) -> None` | Creates simulated people and saves a session and a calibration for each as EDF+ in `outputputPath`. The true answers go to `answers/true_answers.json` next to that folder, replacing an older answers file. Creates nothing if a code is not allowed or a person already has files. |
+
+Run as a command, it creates the five demo people in `imprint/storage/`. From `imprint/src`: `pipenv run python -m imprint.evaluation.generate_edf_records`.
+
 ### `study.py`
 
 | API | What it does |

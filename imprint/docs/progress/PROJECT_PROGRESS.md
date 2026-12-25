@@ -28,9 +28,10 @@ Imprint is a Python package for a P300 Concealed Information Test (CIT). It take
 | ERP Core P3 source adapter | Written and tested; the raw dataset is not in the project |
 | Blink simulation | Ordinary blinks, sideways eye movements and the extra Probe blinks of deliberate blinkers work. The blink check catches most of the deliberate blinkers. The calibration recording works |
 | Demo page | The participant and playback screens work with mock data; see [frontend/README.md](../../frontend/README.md). The Python program that serves it and the result screen are not built |
-| Command line, hardware input, learned recording quality | Not started |
+| Demo sessions | Working: one command creates the five demo people as EDF+ files, with the true answers in a separate file; see the [README](../../README.md#create-the-demo-sessions) |
+| Command line for the analysis, hardware input, learned recording quality | Not started |
 
-**Latest test run (2026-12-23):** 495 passed, 0 skipped, 0 failed. The reaction-time checks and the ERP Core reaction-time parser have no tests.
+**Latest test run (2026-12-26):** 517 passed, 0 skipped, 0 failed. The reaction-time checks and the ERP Core reaction-time parser have no tests.
 
 **Results so far are synthetic only.** The full system, with simulated blinks and calibration, reached 94.79% accuracy over 1,133 conclusive Knows / Does-not-know participants, with 67 inconclusive (2026-12-23). Single groups of 300 ranged from 91% to 97%. It does not show how Imprint performs on real EEG. The figures, and why they are higher than the earlier 85.29%, are in [DEMO_PLAN.md](DEMO_PLAN.md#accuracy-results).
 

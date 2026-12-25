@@ -71,6 +71,16 @@ The current provisional condition mapping is:
 
 The default provisional model uses a 400 ms peak latency, 100 ms Gaussian width, 8 µV recognized/Target responses, 2 µV baseline responses, 0.5 µV trial amplitude standard deviation, and 0 ms latency jitter. Pz receives the largest configured gain, other brain channels receive smaller per-name gains, and eye channels receive none. These values exist to control reproducible test simulations; they are not claims about validated physiology.
 
+## Create the demo sessions
+
+One command creates the five people for the demo, one of each condition, in a mixed order. Run it from `imprint/src`:
+
+```sh
+pipenv run python -m imprint.evaluation.generate_edf_records
+```
+
+It saves a session and a calibration for `P001` to `P005` in `imprint/storage/sessions/`, and the true answers in `imprint/storage/answers/true_answers.json`. If one of the five people already has a session or calibration file, it stops and changes nothing. To create them again, delete `imprint/storage/` first. Run it with `-m` as shown; starting the file directly fails, because it uses relative imports. Git ignores `imprint/storage/`; do not commit these files.
+
 ## Configuration decisions
 
 The TOML comments identify approved values, existing implementation defaults, inferred choices, and unresolved decisions. The approved experiment settings include six brain channels (`Fz`, `Cz`, `Pz`, `P3`, `P4`, `Oz`) plus two eye channels (eight acquisition channels total), 0.1–30 Hz filtering, −0.2 to 1.5 second epochs, a −0.2 to 0 second baseline, 150 µV peak-to-peak brain-channel rejection, Pz mean amplitude from 300–600 ms, Probe/Irrelevance comparison, a minimum of 10 Probe epochs, 1,000 bootstrap iterations, a 0.90 recognition threshold, and the 12-picture, 480-trial, four-block session design.
