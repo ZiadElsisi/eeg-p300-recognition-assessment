@@ -25,12 +25,15 @@ These directories define ownership boundaries. Their presence does not mean that
 
 ## Install and test
 
-Python 3.11 or newer is required. From this directory:
+Use Python 3.11 and Pipenv. Pipenv finds the `Pipfile` at the repository root, so everyone gets the same package versions. From this directory:
 
 ```sh
-python -m pip install -e ".[test]"
-python -m pytest
+python -m pip install pipenv
+pipenv sync --dev
+pipenv run pytest -q
 ```
+
+When Imprint needs a new package, add it to both the root `Pipfile` and `pyproject.toml`, then update `Pipfile.lock`.
 
 ## Load and use configuration
 

@@ -112,5 +112,5 @@ The rest is not in priority order. Task numbers refer to [TASK_AUDIT.md](TASK_AU
 
 ## Development environment
 
-- Python 3.11 or newer. Imprint's own dependencies are NumPy and SciPy, plus pytest for testing (`pyproject.toml`).
-- The `Pipfile` at the repository root sets up the shared environment. Commands are in [AGENTS.md](../../AGENTS.md).
+- Python 3.11 or newer. Imprint's own dependencies are NumPy, SciPy, MNE and edfio, plus pytest for testing (`pyproject.toml`).
+- The `Pipfile` at the repository root sets up the shared environment and is the only supported way to install the Python packages. Commands are in [AGENTS.md](../../AGENTS.md).

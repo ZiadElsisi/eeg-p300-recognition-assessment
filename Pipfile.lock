@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "abc0c2c0cb7bc03250642beb633b2818d9216288e75ca05f1b9b150f6e4795a2"
+            "sha256": "08d4d854a54cb38f2253f5639253d84c45897abf3cb9939b3e279714115019b1"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -55,6 +55,15 @@
             ],
             "markers": "python_version >= '3.11'",
             "version": "==0.11.4"
+        },
+        "autoreject": {
+            "hashes": [
+                "sha256:b5ad629f9a644cb851ba90754cc33fd1b97e7a8b496f996357205c69fd06eb7f",
+                "sha256:d17035621f0447caaf35f507bf337c358acf09ff4cb28ed86466ed7f0b1f814e"
+            ],
+            "index": "pypi",
+            "markers": "python_version >= '3.11'",
+            "version": "==0.5.2"
         },
         "boto3": {
             "hashes": [
@@ -506,6 +515,7 @@
                 "sha256:6987fcb8d58314ef0d9716bc042bceb005abd4730cdd6ef2d3307d4191a8c6ab",
                 "sha256:d3bb8bf44966b38499646d4fcd37d8edbfa174ce14f92b6389e6f1fbb101968e"
             ],
+            "index": "pypi",
             "markers": "python_version >= '3.9'",
             "version": "==0.4.18"
         },
@@ -596,6 +606,14 @@
             ],
             "markers": "python_version >= '3.8'",
             "version": "==0.16.0"
+        },
+        "h5io": {
+            "hashes": [
+                "sha256:16f5736f8c4c9d83701df4483dd6b87aab3a92d9966cd2aabb0abfdbd521a4bd",
+                "sha256:f88cc2e5c14b04f0684c3256ebaa4c0e294949dbefe168b76515dc34162de9dd"
+            ],
+            "markers": "python_version >= '3.8'",
+            "version": "==0.2.6"
         },
         "h5py": {
             "hashes": [
@@ -1096,6 +1114,9 @@
             "version": "==0.61.0"
         },
         "mne": {
+            "extras": [
+                "hdf5"
+            ],
             "hashes": [
                 "sha256:36bbdd9fdc68431309a75e9dc6331b9de085cb6836688ac50b7b89f141a83cc3",
                 "sha256:729829e35010a7273cce8608d61d930c973fbead6edc1a70316c01e3a5551521"
