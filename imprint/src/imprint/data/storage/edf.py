@@ -7,11 +7,18 @@ import numpy as np
 
 from imprint import config
 from imprint.core import StimulusEvent, ChannelInfo, ChannelRole, EventLabel, Recording
+from imprint.core.value_validation import validate_observable_text
 import edfio as edf
 class SessionType(str, Enum):
     CALIBRATION = "CALIBRATION"
     SESSION = "SESSION"
 CONFIG = config.load_config()
+# default.toml does not name the eye channels yet, so use the simulator's names.
+EYE_CHANNELS = CONFIG.signal.eye_channels or ("EYE_HORIZONTAL", "EYE_VERTICAL")
+CHANNEL_ROLES = {
+    **dict.fromkeys(CONFIG.signal.brain_channels, ChannelRole.BRAIN),
+    **dict.fromkeys(EYE_CHANNELS, ChannelRole.EYE),
+}
 @dataclass
 class SessionInput:
     session_data: np.ndarray  # given in volts, stored in microvolts
@@ -56,6 +63,9 @@ class SessionInput:
         self.session_data = self.pad_data(int(self.session_freq_hz), data)
         if self.session_data.shape[0]!= len(self.session_channel_names):
             raise ValueError("each used channel must be included in channel_names.")
+        unknown = [name for name in self.session_channel_names if name not in CHANNEL_ROLES]
+        if unknown:
+            raise ValueError(f"Unknown channels: {', '.join(map(str, unknown))}.")
 
         # A list can be read more than once, unlike some iterables.
         self.session_events = list(self.session_events)
@@ -77,6 +87,8 @@ class SessionInput:
         # according to the EDF+ specs. Subfields must be ASCII (32..126) and may not contain spaces.
         if not (letters.isascii() and letters.isalnum()):
             raise ValueError(f"{field} may only use English letters, numbers, _ and - .")
+        # The true answer must never be in the file or its name.
+        validate_observable_text(value, field=field)
         return value
 
     @staticmethod
@@ -112,6 +124,8 @@ class EDF:
             raise ValueError("Pass the session first and the calibration second.")
         if session.session_participant_id != calibration.session_participant_id:
             raise ValueError("Session and calibration must be for the same person.")
+        if session.session_name != calibration.session_name:
+            raise ValueError("Session and calibration must have the same session name.")
         if list(session.session_channel_names) != list(calibration.session_channel_names):
             raise ValueError("Session and calibration must have the same channels.")
         session_edf = EDF.create_edf_file(session)
@@ -178,15 +192,12 @@ class EDF:
         session_signal = []
         channels = []
         freq_hz = session_edf.signals[0].sampling_frequency
-        brain_channel_names = CONFIG.signal.brain_channels
         for channel_signal in session_edf.signals:
             channel_data = channel_signal.data * 1e-6  # transform back to volt
             session_signal.append(channel_data)
-            if channel_signal.label in brain_channel_names:
-                channels.append(ChannelInfo(name=channel_signal.label, role=ChannelRole.BRAIN, unit="V"))
-            else:
-                raise ValueError(
-                    f"Channel {channel_signal.label} is not in the brain channel list and no eye channel list yet supported!.")
+            if channel_signal.label not in CHANNEL_ROLES:
+                raise ValueError(f"Channel {channel_signal.label} is not a known brain or eye channel.")
+            channels.append(ChannelInfo(name=channel_signal.label, role=CHANNEL_ROLES[channel_signal.label], unit="V"))
 
         data = np.stack(session_signal)
         participant_id = session_edf.patient.code
@@ -203,4 +214,12 @@ class EDF:
             events.append(StimulusEvent(participant_id=participant_id, trial_id=trial_id, stimulus_id=stimulus_id,
                                         block_id=block_id, sample_index=sample_index, label=EventLabel(label),
                                         onset_time_s=onset_time))
-        return Recording(data=data, sampling_rate_hz=freq_hz, channels=tuple(channels), events=tuple(events))
+        # The analysis uses these to check that a session and its calibration belong together.
+        header = dict(field.split("=", 1) for field in session_edf.recording.additional)
+        metadata = {
+            "participant_id": participant_id,
+            "session_id": header["session_name"],
+            "recording_type": header["recording_type"].lower(),
+        }
+        return Recording(data=data, sampling_rate_hz=freq_hz, channels=tuple(channels), events=tuple(events),
+                         metadata=metadata)

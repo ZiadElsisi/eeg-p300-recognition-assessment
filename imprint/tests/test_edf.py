@@ -10,7 +10,11 @@ import numpy as np
 import pytest
 
 from imprint import config
+from imprint.analysis.pipeline import ParticipantAnalysisPipeline
 from imprint.core import EventLabel, StimulusEvent
+from imprint.data.synthetic import make_calibration
+from imprint.evaluation.ground_truth import Participant, ParticipantCohort, ParticipantCondition
+from imprint.evaluation.synthetic_generation import generate_recordings_for_cohort
 
 edf_io = importlib.import_module("imprint.data.storage.edf")
 EDF, SessionInput, SessionType = edf_io.EDF, edf_io.SessionInput, edf_io.SessionType
@@ -130,6 +134,44 @@ def test_existing_files_are_not_overwritten(folder):
         EDF().save_session(session, calibration, folder)
 
 
+def input_from_recording(recording, session_type):
+    return SessionInput(recording.data, "session-1", session_type, recording.sampling_rate_hz, "P001",
+                        recording.events, recording.channel_names)
+
+
+@pytest.mark.parametrize("condition", list(ParticipantCondition))
+def test_loaded_session_gets_the_same_decision(tmp_path, condition):
+    settings = config.load_config()
+    cohort = ParticipantCohort((Participant("P001", condition),), seed=1)
+    session = generate_recordings_for_cohort(settings, cohort)["P001"]
+    calibration = make_calibration(session, settings)
+
+    EDF.save_session(input_from_recording(session, SessionType.SESSION),
+                     input_from_recording(calibration, SessionType.CALIBRATION), tmp_path)
+    loaded, loaded_calibration = EDF.load_session(tmp_path, "P001")
+
+    assert loaded.channels == loaded_calibration.channels == session.channels  # 6 brain and 2 eye channels
+    before, after = (
+        ParticipantAnalysisPipeline(settings).analyze(
+            pair[0], participant_id="P001", recording_quality=True, calibration_recording=pair[1])
+        for pair in ((session, calibration), (loaded, loaded_calibration))
+    )
+    assert before.recognition.result is not None
+    assert after.recognition.result == before.recognition.result
+
+
+def test_unknown_channel_is_rejected_when_saving():
+    with pytest.raises(ValueError, match="Unknown channels: VEOG"):
+        make_input(SessionType.SESSION, make_signal(FREQ, 1), session_channel_names=CHANNELS[:-1] + ["VEOG"])
+
+
+def test_pair_must_have_the_same_session_name(folder):
+    session, _ = make_pair()
+    calibration = make_input(SessionType.CALIBRATION, make_signal(FREQ, 2), session_name="second run")
+    with pytest.raises(ValueError, match="same session name"):
+        EDF.save_session(session, calibration, folder)
+
+
 def test_missing_pair_raises(folder):
     with pytest.raises(FileNotFoundError):
         EDF.load_session(folder, "P_01")
@@ -139,6 +181,8 @@ def test_missing_pair_raises(folder):
     {"session_data": np.full((len(CHANNELS), FREQ), 0.002)},  # 2000 uV
     {"session_data": np.full((len(CHANNELS), FREQ), np.nan)},
     {"session_freq_hz": 256.5},
+    {"session_name": "innocent run"},
+    {"session_participant_id": "knows_01"},
 ])
 def test_invalid_input_is_rejected(overrides):
     data = overrides.pop("session_data", make_signal(FREQ, 1))
