@@ -25,6 +25,12 @@
   font: var(--text-h2);
 }
 
+.signal-chart__legends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-compact) var(--space-component-padding);
+}
+
 .signal-chart__legend {
   display: flex;
   align-items: center;
@@ -35,6 +41,10 @@
   width: 24px;
   border-top: 2px dashed var(--color-clinical-teal);
   content: '';
+}
+
+.signal-chart__legend--spike::before {
+  border-top: 2px solid var(--color-error);
 }
 
 .signal-chart__error {

@@ -3,7 +3,7 @@
 | Document | What it is for |
 |---|---|
 | [Imprint README](../README.md) | Installing, testing and configuring Imprint |
-| [frontend/README.md](../frontend/README.md) | Running and building the demo page |
+| [demo/frontend/README.md](../src/imprint/demo/frontend/README.md) | Running and building the demo page |
 | [API_REFERENCE.md](API_REFERENCE.md) | Every module and what each API does |
 | [Imprint_System_Architecture_IMPRINT-02.md](Imprint_System_Architecture_IMPRINT-02.md) | The original architecture specification (Task 02) |
 | [EOG_AND_BLINK_LOGIC.md](EOG_AND_BLINK_LOGIC.md) | How the eye signal is removed and how blinks affect the decision |

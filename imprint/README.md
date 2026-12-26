@@ -14,6 +14,7 @@ imprint/
 │   ├── processing/       Source-independent EEG processing
 │   ├── analysis/         Participant-level measurements and decisions
 │   ├── evaluation/       Study-level evaluation against separate labels
+│   ├── demo/             The demo program, and its web page in demo/frontend/
 │   └── reporting/        Result and provenance output
 ├── tests/
 ├── docs/                 Documentation; start at docs/README.md
@@ -80,6 +81,22 @@ pipenv run python -m imprint.evaluation.generate_edf_records
 ```
 
 It saves a session and a calibration for `P001` to `P005` in `imprint/storage/sessions/`, and the true answers in `imprint/storage/answers/true_answers.json`. If one of the five people already has a session or calibration file, it stops and changes nothing. To create them again, delete `imprint/storage/` first. Run it with `-m` as shown; starting the file directly fails, because it uses relative imports. Git ignores `imprint/storage/`; do not commit these files.
+
+## Start the demo
+
+[Create the demo sessions](#create-the-demo-sessions) first. Then build the web page once, and again whenever it changes. This needs Node.js and, for `npm ci`, the internet. Run it from this directory:
+
+```sh
+cd src/imprint/demo/frontend && npm ci && npm run build
+```
+
+Start the program from `imprint/src`, then open http://127.0.0.1:8000:
+
+```sh
+pipenv run python -m imprint.demo.server
+```
+
+Press Ctrl+C to stop it. The program works without the internet, accepts connections only from the same computer, and never sends a true answer. To work on the page itself, see its [README](src/imprint/demo/frontend/README.md).
 
 ## Configuration decisions
 

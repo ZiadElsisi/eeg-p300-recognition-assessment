@@ -14,7 +14,7 @@ Names starting with `_` are internal helpers. They are listed briefly after the 
 ## Contents
 
 - [Imprint: how the pieces fit](#imprint-how-the-pieces-fit)
-- [config](#config) · [core](#core) · [processing](#processing) · [analysis](#analysis) · [data.synthetic](#datasynthetic) · [data.erp_core](#dataerp_core) · [evaluation](#evaluation) · [reporting](#reporting)
+- [config](#config) · [core](#core) · [processing](#processing) · [analysis](#analysis) · [data.synthetic](#datasynthetic) · [data.erp_core](#dataerp_core) · [evaluation](#evaluation) · [reporting](#reporting) · [demo](#demo)
 - [Research code (`src/`)](#research-code-src)
 - [Behaviour worth knowing](#behaviour-worth-knowing)
 
@@ -447,6 +447,28 @@ Internal: `_safe_ratio`, `_wilson_interval`, `_empty_counts`, `_summarize_counts
 | `save_participant_report(result, output_path) -> Path` | Writes that report to a JSON file, creating folders. |
 
 Internal: `_to_json_value`. `imprint/cli/` contains no commands yet.
+
+---
+
+## demo
+
+The examiner demo. The web page is in `demo/frontend/` and has its own [README](../src/imprint/demo/frontend/README.md).
+
+### `demo/server.py`
+
+| API | What it does |
+|---|---|
+| `create_app(sessions_folder, page_folder) -> FastAPI` | Creates the program that serves the built page and answers its requests from the EDF+ files in `sessions_folder`. Without a built page it still answers the requests. |
+
+| Request | Reply |
+|---|---|
+| `GET /api/people` | Every prepared person, as an ID and a code such as "Participant 3" |
+| `GET /api/sessions/{id}` | Channels, length and all pictures of one session, as JSON |
+| `GET /api/signals/{id}` | The signals in µV as 32-bit little-endian floats, one channel after the other. They pass through `EEGFilter` for the screen only |
+
+Errors are `{"error": "..."}`: 404 for an unknown person, 500 for a missing or unreadable file. The program never reads the true answers. [Issue 48](https://github.com/ZiadElsisi/eeg-p300-recognition-assessment/issues/48) describes every field.
+
+Run as a command from `imprint/src`, it starts on http://127.0.0.1:8000: `pipenv run python -m imprint.demo.server`.
 
 ---
 
