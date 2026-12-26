@@ -231,7 +231,7 @@ def generate_event_schedule(
         # Create a unique trial identifier.
         trial_id = f"{participant_id}-trial-{index + 1:04d}"
         stimulus_number = stimulus_id_base[label] + (
-            label_occurrences[label] // repetitions_per_stimulus
+            label_occurrences[label] % math.ceil(label_counts[label] / repetitions_per_stimulus)
         )
         label_occurrences[label] += 1
         stimulus_id = f"stimulus-{stimulus_number:04d}"
