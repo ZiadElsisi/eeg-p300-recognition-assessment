@@ -12,6 +12,9 @@ venv/
 # Personal review notes; keep local and out of GitHub
 /imprint/reviews/
 
+# Saved sessions (EDF+) and their true answers
+/imprint/storage/
+
 *.fif
 
 # Jupyter
