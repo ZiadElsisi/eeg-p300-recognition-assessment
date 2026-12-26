@@ -17,6 +17,8 @@ npm run lint
 
 The API sends only a `stimulus_id` for each picture. The drawings are the files in `src/stimuli/` with the same names. The current twelve are temporary: to change one, replace its file. A missing file shows "Picture unavailable" and playback continues.
 
+A row of the chart flashes red when its signal passes the outer lines, at ±40 µV, or ±160 µV for `EYE_VERTICAL`. To change this limit, edit `SPIKE_LIMIT` in `src/playback/drawSignals.js`. The part of the signal past the line stays red. This marks a high spike, often a blink, and says nothing about the decision.
+
 A channel whose values are all NaN is reported on the playback screen as not available, and the other channels keep working.
 
 The "Simulated data" label is in the top bar, which stays in place when the page scrolls.

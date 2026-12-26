@@ -46,7 +46,10 @@ export default function SignalChart({ ref, session, values, channels, unavailabl
           <h2>EEG Signals</h2>
           <p>Last {WINDOW_S} seconds · Amplitude (µV)</p>
         </div>
-        <p className="signal-chart__legend">Picture Onset</p>
+        <div className="signal-chart__legends">
+          <p className="signal-chart__legend signal-chart__legend--spike">High Spike</p>
+          <p className="signal-chart__legend">Picture Onset</p>
+        </div>
       </div>
       {unavailableNames.length > 0 && (
         <p className="signal-chart__error" role="alert">

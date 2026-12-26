@@ -3,6 +3,10 @@ const GRID_STEP_S = 2
 const AXIS_HEIGHT = 28
 const RIGHT_MARGIN = 14
 const COMPACT_WIDTH = 480
+// Part of a row's scale. A lower number makes the rows flash more often.
+const SPIKE_LIMIT = 40 / 75
+const FLASH_S = 0.8
+const FLASH_ALPHA = 0.35
 
 const signed = (value) => (value > 0 ? `+${value}` : String(value).replace('-', '−'))
 
@@ -16,6 +20,7 @@ export function readTheme(element) {
     axisText: token('--color-text-secondary'),
     line: token('--color-border'),
     onset: token('--color-clinical-teal'),
+    spike: token('--color-error'),
     nameFont: token('--text-h3'),
     smallNameFont: token('--text-label'),
     axisFont: token('--text-caption'),
@@ -72,8 +77,24 @@ export function drawSignals(context, { width, height, theme, session, values, ch
     const middle = top + rowHeight / 2
     const yOf = (value) => middle - (value / channel.scale_uv) * (rowHeight / 2)
 
-    // Two thirds of the scale, as in the design: 50 in a row that runs from -75 to +75.
-    const mark = Number(((channel.scale_uv * 2) / 3).toPrecision(2))
+    // The outer lines are the limit for a high spike: 40 in a row that runs from -75 to +75.
+    const mark = Number((channel.scale_uv * SPIKE_LIMIT).toPrecision(2))
+    const rate = session.sampling_rate_hz
+    const offset = index * session.n_samples
+    const last = Math.min(session.n_samples - 1, Math.floor(t * rate))
+
+    // The row flashes when the signal passes the limit, and then fades. A signal that keeps
+    // passing it holds the color, so the row never flickers.
+    let spike = last
+    const oldest = Math.max(0, last - FLASH_S * rate)
+    while (spike >= oldest && !(Math.abs(values[offset + spike]) > mark)) spike -= 1
+    if (spike >= oldest) {
+      context.globalAlpha = FLASH_ALPHA * Math.max(0, 1 - (t - spike / rate) / FLASH_S)
+      context.fillStyle = theme.spike
+      context.fillRect(left, top, right - left, rowHeight)
+      context.globalAlpha = 1
+    }
+
     context.font = theme.axisFont
     context.fillStyle = theme.axisText
     context.textAlign = 'right'
@@ -89,24 +110,30 @@ export function drawSignals(context, { width, height, theme, session, values, ch
     context.beginPath()
     context.rect(left, top, right - left, rowHeight)
     context.clip()
-    const rate = session.sampling_rate_hz
     const first = Math.max(0, Math.floor((t - WINDOW_S) * rate))
-    const last = Math.min(session.n_samples - 1, Math.floor(t * rate))
-    const offset = index * session.n_samples
     context.strokeStyle = theme.traces[index % theme.traces.length]
     context.lineWidth = 1.25
-    context.beginPath()
+    const trace = new Path2D()
     let inGap = true
     for (let sample = first; sample <= last; sample += 1) {
       const value = values[offset + sample]
       // A missing value leaves a gap, so that the line does not hide it.
       if (Number.isFinite(value)) {
-        if (inGap) context.moveTo(xOf(sample / rate), yOf(value))
-        else context.lineTo(xOf(sample / rate), yOf(value))
+        if (inGap) trace.moveTo(xOf(sample / rate), yOf(value))
+        else trace.lineTo(xOf(sample / rate), yOf(value))
       }
       inGap = !Number.isFinite(value)
     }
-    context.stroke()
+    context.stroke(trace)
+
+    // The same line again in red, but only where it is past the limit.
+    context.beginPath()
+    context.rect(left, top, right - left, yOf(mark) - top)
+    context.rect(left, yOf(-mark), right - left, top + rowHeight - yOf(-mark))
+    context.clip()
+    context.strokeStyle = theme.spike
+    context.lineWidth = 2
+    context.stroke(trace)
     context.restore()
 
     context.font = nameFont(channel)
