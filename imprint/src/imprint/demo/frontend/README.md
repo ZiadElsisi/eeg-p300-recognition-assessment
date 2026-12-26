@@ -17,7 +17,12 @@ npm run lint
 
 The API sends only a `stimulus_id` for each picture. The drawings are the files in `src/stimuli/` with the same names. The current twelve are temporary: to change one, replace its file. A missing file shows "Picture unavailable" and playback continues.
 
-A row of the chart flashes red when its signal passes the outer lines, at ±40 µV, or ±160 µV for `EYE_VERTICAL`. To change this limit, edit `SPIKE_LIMIT` in `src/playback/drawSignals.js`. The part of the signal past the line stays red. This marks a high spike, often a blink, and says nothing about the decision.
+Only `Pz` and the eye channels show red spike alerts. Their limits are at the top of `src/playback/drawSignals.js`:
+
+- **`Pz`** flashes when the signal rises after a picture: its average 0.3 to 0.5 seconds after the picture is more than 10 µV (`PZ_RISE_UV`) above its average in the 0.2 seconds before it. The response stays marked in red. The rule is the same for every picture type. The `Pz` row is also drawn larger, at `PZ_SCALE_UV` instead of the API's `scale_uv`.
+- **An eye channel** flashes when its signal passes the outer lines (`SPIKE_LIMIT`), at ±160 µV for `EYE_VERTICAL` and ±40 µV for `EYE_HORIZONTAL`. This is often a blink.
+
+An alert is only a visual marker and says nothing about the decision.
 
 A channel whose values are all NaN is reported on the playback screen as not available, and the other channels keep working.
 
